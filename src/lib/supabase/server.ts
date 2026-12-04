@@ -2,7 +2,7 @@
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import { seedProducts } from "@/data/seedProducts";
+import { SEED_PRODUCTS } from "@/data/seedProducts";
 import {
   BadgeType,
   CategorySlug,
@@ -127,12 +127,12 @@ export function mapProductRowToProduct(row: ProductRow): Product {
 
 /**
  * Fetches all published products from Supabase, ordered by featured status and rating.
- * Falls back gracefully to local `seedProducts` if Supabase is unconfigured or empty.
+ * Falls back gracefully to local `SEED_PRODUCTS` if Supabase is unconfigured or empty.
  */
 export async function getPublishedProducts(): Promise<Product[]> {
   try {
     const supabase = await createSupabaseServerClient();
-    if (!supabase) return seedProducts;
+    if (!supabase) return SEED_PRODUCTS;
 
     const { data, error } = await supabase
       .from("products")
@@ -142,17 +142,17 @@ export async function getPublishedProducts(): Promise<Product[]> {
       .order("rating", { ascending: false });
 
     if (error || !data || data.length === 0) {
-      return seedProducts;
+      return SEED_PRODUCTS;
     }
 
     return (data as ProductRow[]).map(mapProductRowToProduct);
   } catch {
-    return seedProducts;
+    return SEED_PRODUCTS;
   }
 }
 
 /**
- * Fetches a single published product by its URL slug, falling back to `seedProducts`.
+ * Fetches a single published product by its URL slug, falling back to `SEED_PRODUCTS`.
  */
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   try {
@@ -170,8 +170,8 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       }
     }
   } catch {
-    // Fall through to seedProducts lookup
+    // Fall through to SEED_PRODUCTS lookup
   }
 
-  return seedProducts.find((item) => item.slug === slug) ?? null;
+  return SEED_PRODUCTS.find((item) => item.slug === slug) ?? null;
 }
