@@ -1,4 +1,5 @@
-l// File: src/lib/supabase/server.ts
+// File: src/lib/supabase/server.ts
+
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
