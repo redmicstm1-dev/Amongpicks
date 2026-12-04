@@ -1,60 +1,107 @@
-import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
+// File: src/lib/supabase/server.ts
 import { cookies } from "next/headers";
-import { Product } from "@/types/product";
+import { createServerClient } from "@supabase/ssr";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { SEED_PRODUCTS } from "@/data/seedProducts";
+import type { EditorialBadge, PersonaTag, Product } from "@/types/product";
 
-/**
- * 1. Cookie-Aware SSR Supabase Client
- * Use inside Server Components, Route Handlers, and Server Actions
- * for standard RLS-protected reads and authenticated admin sessions.
- */
-export async function createServerSupabaseClient() {
-  const cookieStore = await cookies();
+export interface ProductRow {
+  id: string;
+  slug: string;
+  asin: string | null;
+  jumia_sku: string | null;
+  title: string;
+  brand: string;
+  category_slug: string;
+  verdict_badge: string | null;
+  summary: string;
+  review_body: string | null;
+  image_url: string;
+  rating: number | string;
+  review_count: number;
+  amazon_url: string | null;
+  amazon_price_tier: string | null;
+  jumia_url: string | null;
+  jumia_price_tier: string | null;
+  specs: Record<string, string> | null;
+  pros: string[] | null;
+  cons: string[] | string | null;
+  personas: string[] | null;
+  is_featured: boolean;
+  is_published: boolean;
+  verified_at: string;
+}
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+type CookieListToSet = Array<{
+  name: string;
+  value: string;
+  options?: Record<string, unknown>;
+}>;
 
-  if (!supabaseUrl || !supabaseAnonKey) {
-    throw new Error(
-      "Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY in environment variables."
-    );
-  }
+function isSupabaseConfigured(): boolean {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  return createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return cookieStore.getAll();
-      },
-      setAll(cookiesToSet) {
-        try {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options)
-          );
-        } catch {
-          // Safe to ignore when called from a Server Component where cookies are read-only
-        }
-      },
-    },
-  });
+  return Boolean(
+    url &&
+      anonKey &&
+      !url.includes("your-project-id") &&
+      !anonKey.includes("your-supabase-anon-key")
+  );
 }
 
 /**
- * 2. Privileged Server-Only Admin Client (Service Role)
- * Bypasses Row Level Security (RLS). Strictly for server-side routes:
- * - Recording outbound affiliate clicks in `/go/[slug]`
- * - Creating/updating curated products in `/admin`
- * NEVER import this file into any `"use client"` component.
+ * Cookie-aware Supabase client for Server Components, Server Actions, and Route Handlers.
  */
-export function createAdminSupabaseClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+export async function createSupabaseServerClient(): Promise<SupabaseClient | null> {
+  if (!isSupabaseConfigured()) return null;
+
+  const cookieStore = await cookies();
+
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet: CookieListToSet) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(
+                name,
+                value,
+                options as Parameters<typeof cookieStore.set>[2]
+              );
+            });
+          } catch {
+            // Ignored when called from a read-only Server Component render
+          }
+        },
+      },
+    }
+  );
+}
+
+/**
+ * Privileged Service-Role client for server-only telemetry inserts (/go/[slug])
+ * and protected /admin mutations. Never expose this client to the browser.
+ */
+export function createSupabaseAdminClient(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!supabaseUrl || !serviceRoleKey) {
+  if (
+    !url ||
+    !serviceRoleKey ||
+    url.includes("your-project-id") ||
+    serviceRoleKey.includes("your-supabase-service-role-key")
+  ) {
     return null;
   }
 
-  return createClient(supabaseUrl, serviceRoleKey, {
+  return createClient(url, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -63,68 +110,74 @@ export function createAdminSupabaseClient() {
 }
 
 /**
- * 3. Helper: Maps a snake_case PostgreSQL row from `products` into our strict TypeScript `Product` contract
+ * Maps a PostgreSQL `products` row (snake_case) to the frontend `Product` contract (camelCase).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function mapDbRowToProduct(row: Record<string, any>): Product {
-  const rawPros = Array.isArray(row.pros) ? row.pros : [];
+export function mapProductRowToProduct(row: ProductRow): Product {
+  // Enforce the strict 3-bullet tuple expected by ProductCard & ComparisonDrawer
+  const rawPros = Array.isArray(row.pros) ? row.pros.filter(Boolean) : [];
   const normalizedPros: [string, string, string] = [
-    rawPros[0] || "Lab-vetted build quality and verified performance",
-    rawPros[1] || "Trusted brand availability across global & local storefronts",
+    rawPros[0] || "Lab-vetted build quality and verified power performance",
+    rawPros[1] || "Reliable stock availability across global & Nigerian stores",
     rawPros[2] || "Backed by verified buyer ratings and editorial testing",
   ];
 
+  // Normalize `cons` safely whether stored as `text[]` or a single `text` column
+  const normalizedCons: string[] = Array.isArray(row.cons)
+    ? row.cons.filter(Boolean)
+    : typeof row.cons === "string" && row.cons.trim().length > 0
+    ? [row.cons.trim()]
+    : [];
+
   return {
-    id: String(row.id),
-    slug: String(row.slug),
-    title: String(row.title),
-    brand: String(row.brand),
-    categorySlug: String(row.category_slug),
-    verdictBadge: row.verdict_badge || undefined,
-    editorialSummary: String(row.editorial_summary || ""),
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    brand: row.brand,
+    categorySlug: row.category_slug,
+    verdictBadge: (row.verdict_badge as EditorialBadge) ?? undefined,
+    editorialSummary: row.summary || "",
     pros: normalizedPros,
-    cons: Array.isArray(row.cons) ? row.cons : [],
-    specs: typeof row.specs === "object" && row.specs !== null ? row.specs : {},
-    personas: Array.isArray(row.personas) ? row.personas : [],
-    rating: Number(row.rating ?? 4.5),
-    reviewCount: Number(row.review_count ?? 0),
-    imageUrl: String(row.image_url),
+    cons: normalizedCons,
+    specs: row.specs ?? {},
+    personas: Array.isArray(row.personas)
+      ? (row.personas as PersonaTag[])
+      : [],
+    rating: Number(row.rating) || 4.5,
+    reviewCount: Number(row.review_count) || 0,
+    imageUrl: row.image_url,
 
-    amazonAsin: row.amazon_asin || undefined,
-    amazonUrl: row.amazon_url || undefined,
-    amazonPriceTier: row.amazon_price_tier || undefined,
-    hasAmazon: Boolean(row.has_amazon ?? Boolean(row.amazon_url || row.amazon_asin)),
+    // International Storefront (Amazon Associates)
+    amazonAsin: row.asin ?? undefined,
+    amazonUrl: row.amazon_url ?? undefined,
+    amazonPriceTier:
+      (row.amazon_price_tier as Product["amazonPriceTier"]) ?? undefined,
+    hasAmazon: Boolean(row.amazon_url || row.asin),
 
-    jumiaSku: row.jumia_sku || undefined,
-    jumiaUrl: row.jumia_url || undefined,
-    jumiaPriceTier: row.jumia_price_tier || undefined,
-    hasJumia: Boolean(row.has_jumia ?? Boolean(row.jumia_url || row.jumia_sku)),
+    // Nigeria Storefront (Jumia KOL)
+    jumiaSku: row.jumia_sku ?? undefined,
+    jumiaUrl: row.jumia_url ?? undefined,
+    jumiaPriceTier:
+      (row.jumia_price_tier as Product["jumiaPriceTier"]) ?? undefined,
+    hasJumia: Boolean(row.jumia_url || row.jumia_sku),
 
     isFeatured: Boolean(row.is_featured),
-    verifiedAt: row.verified_at
-      ? new Date(row.verified_at).toISOString()
-      : new Date().toISOString(),
+    verifiedAt: row.verified_at || new Date().toISOString(),
   };
 }
 
 /**
- * 4. Resilient Product Catalog Fetcher
- * Queries Supabase `products` table first; gracefully falls back to `SEED_PRODUCTS`
- * if Supabase credentials are not configured yet or the table is empty.
+ * Fetches all published products from Supabase, ordered by featured status and rating.
+ * Falls back gracefully to local `SEED_PRODUCTS` if Supabase is unconfigured or empty.
  */
-export async function getCatalogProducts(): Promise<Product[]> {
+export async function getPublishedProducts(): Promise<Product[]> {
   try {
-    if (
-      !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    ) {
-      return SEED_PRODUCTS;
-    }
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) return SEED_PRODUCTS;
 
-    const supabase = await createServerSupabaseClient();
     const { data, error } = await supabase
       .from("products")
       .select("*")
+      .eq("is_published", true)
       .order("is_featured", { ascending: false })
       .order("rating", { ascending: false });
 
@@ -132,8 +185,33 @@ export async function getCatalogProducts(): Promise<Product[]> {
       return SEED_PRODUCTS;
     }
 
-    return data.map(mapDbRowToProduct);
+    return (data as ProductRow[]).map(mapProductRowToProduct);
   } catch {
     return SEED_PRODUCTS;
   }
+}
+
+/**
+ * Fetches a single published product by its URL slug, falling back to `SEED_PRODUCTS`.
+ */
+export async function getProductBySlug(slug: string): Promise<Product | null> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("products")
+        .select("*")
+        .eq("slug", slug)
+        .eq("is_published", true)
+        .maybeSingle();
+
+      if (!error && data) {
+        return mapProductRowToProduct(data as ProductRow);
+      }
+    }
+  } catch {
+    // Fall through to SEED_PRODUCTS lookup
+  }
+
+  return SEED_PRODUCTS.find((item) => item.slug === slug) ?? null;
 }
