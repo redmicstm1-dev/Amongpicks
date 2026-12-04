@@ -1,10 +1,9 @@
 // File: src/components/AiConciergeDrawer.tsx
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -36,8 +35,9 @@ interface RecommendToolOutput {
   products?: Product[];
 }
 
-interface ParsedToolPart {
-  state: string;
+interface ParsedToolInvocation {
+  toolCallId?: string;
+  state: "partial-call" | "call" | "result";
   products: Product[];
 }
 
@@ -55,26 +55,26 @@ const PROMPT_CHIPS_NG: string[] = [
   "ANC headphones that block generator noise",
 ];
 
-function extractRecommendToolPart(part: unknown): ParsedToolPart | null {
-  if (!part || typeof part !== "object") return null;
-  const record = part as Record<string, unknown>;
+function parseToolInvocationRecord(raw: unknown): ParsedToolInvocation | null {
+  if (!raw || typeof raw !== "object") return null;
+  const inv = raw as Record<string, unknown>;
 
-  const type = typeof record.type === "string" ? record.type : "";
-  const toolName = typeof record.toolName === "string" ? record.toolName : "";
+  if (inv.toolName !== "recommendProducts") return null;
 
-  const isRecommendTool =
-    type === "tool-recommendProducts" ||
-    (type === "dynamic-tool" && toolName === "recommendProducts");
+  const rawState = typeof inv.state === "string" ? inv.state : "call";
+  const state: ParsedToolInvocation["state"] =
+    rawState === "result"
+      ? "result"
+      : rawState === "partial-call"
+      ? "partial-call"
+      : "call";
 
-  if (!isRecommendTool) return null;
+  const result = inv.result as RecommendToolOutput | undefined;
+  const products = Array.isArray(result?.products) ? result.products : [];
+  const toolCallId =
+    typeof inv.toolCallId === "string" ? inv.toolCallId : undefined;
 
-  const state =
-    typeof record.state === "string" ? record.state : "input-available";
-
-  const output = record.output as RecommendToolOutput | undefined;
-  const products = Array.isArray(output?.products) ? output.products : [];
-
-  return { state, products };
+  return { toolCallId, state, products };
 }
 
 /**
@@ -287,7 +287,6 @@ export function AiConciergeDrawer({
   comparedIds = [],
   onToggleCompare,
 }: AiConciergeDrawerProps) {
-  const [input, setInput] = useState("");
   const regionRef = useRef<RegionCode>(region);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -296,38 +295,42 @@ export function AiConciergeDrawer({
     regionRef.current = region;
   }, [region]);
 
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: "/api/concierge",
-        body: () => ({ region: regionRef.current }),
-      }),
-    []
-  );
-
-  const { messages, sendMessage, status, stop, error, setMessages } = useChat({
-    transport,
+  const {
+    messages,
+    input,
+    handleInputChange,
+    handleSubmit,
+    append,
+    isLoading,
+    stop,
+    error,
+    setMessages,
+  } = useChat({
+    api: "/api/concierge",
+    body: { region },
   });
 
-  const isStreaming = status === "submitted" || status === "streaming";
   const promptChips = region === "NG" ? PROMPT_CHIPS_NG : PROMPT_CHIPS_GLOBAL;
 
-  // Auto-submit pending prompt passed from EditorialHero or Navbar
+  // Auto-submit pending prompt passed from EditorialHero or ProductCard
   useEffect(() => {
-    if (!isOpen || !initialPrompt || isStreaming) return;
+    if (!isOpen || !initialPrompt || isLoading) return;
     const trimmed = initialPrompt.trim();
     if (!trimmed) return;
 
-    sendMessage({ text: trimmed }, { body: { region: regionRef.current } });
     onClearInitialPrompt?.();
-  }, [isOpen, initialPrompt, isStreaming, sendMessage, onClearInitialPrompt]);
+    void append(
+      { role: "user", content: trimmed },
+      { body: { region: regionRef.current } }
+    );
+  }, [isOpen, initialPrompt, isLoading, append, onClearInitialPrompt]);
 
   // Auto-scroll to latest message while streaming
   useEffect(() => {
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messages, status, isOpen]);
+  }, [messages, isLoading, isOpen]);
 
   // Focus input & bind Escape key + body scroll lock when drawer opens
   useEffect(() => {
@@ -354,22 +357,19 @@ export function AiConciergeDrawer({
     };
   }, [isOpen, onClose]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const trimmed = input.trim();
-    if (!trimmed || isStreaming) return;
-
-    sendMessage({ text: trimmed }, { body: { region } });
-    setInput("");
+    if (!input.trim() || isLoading) return;
+    handleSubmit(e, { body: { region } });
   };
 
   const handleChipClick = (promptText: string) => {
-    if (isStreaming) return;
-    sendMessage({ text: promptText }, { body: { region } });
+    if (isLoading) return;
+    void append({ role: "user", content: promptText }, { body: { region } });
   };
 
   const handleResetChat = () => {
-    if (isStreaming) stop();
+    if (isLoading) stop();
     setMessages([]);
   };
 
@@ -493,88 +493,147 @@ export function AiConciergeDrawer({
                   const isUser = message.role === "user";
 
                   if (isUser) {
-                    const userText = message.parts
-                      .filter(
-                        (p): p is { type: "text"; text: string } =>
-                          p.type === "text"
-                      )
-                      .map((p) => p.text)
-                      .join("");
-
                     return (
                       <div key={message.id} className="flex justify-end">
                         <div className="max-w-[85%] rounded-2xl rounded-br-sm border border-[#18181B] bg-[#18181B] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-white">
-                          {userText}
+                          {message.content}
                         </div>
                       </div>
                     );
                   }
 
+                  const msgRecord = message as unknown as Record<
+                    string,
+                    unknown
+                  >;
+                  const parts = Array.isArray(msgRecord.parts)
+                    ? (msgRecord.parts as Array<Record<string, unknown>>)
+                    : null;
+
+                  // Prefer `message.parts` when available (AI SDK 4.1+), otherwise render `toolInvocations` + `content`
+                  if (parts && parts.length > 0) {
+                    return (
+                      <div key={message.id} className="space-y-3">
+                        {parts.map((part, idx) => {
+                          if (
+                            part.type === "text" &&
+                            typeof part.text === "string" &&
+                            part.text.trim()
+                          ) {
+                            return (
+                              <div
+                                key={`${message.id}-text-${idx}`}
+                                className="rounded-2xl rounded-bl-sm border border-[#E4E4E7] bg-white px-4 py-3"
+                              >
+                                <FormattedAssistantText text={part.text} />
+                              </div>
+                            );
+                          }
+
+                          if (part.type === "tool-invocation") {
+                            const parsed = parseToolInvocationRecord(
+                              part.toolInvocation
+                            );
+                            if (!parsed) return null;
+
+                            if (parsed.state !== "result") {
+                              return (
+                                <div
+                                  key={`${message.id}-tool-loading-${idx}`}
+                                  className="flex items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 font-mono text-xs text-[#52525B]"
+                                >
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
+                                  <span>
+                                    Checking AmongPicks tested catalog...
+                                  </span>
+                                </div>
+                              );
+                            }
+
+                            if (parsed.products.length > 0) {
+                              return (
+                                <div
+                                  key={`${message.id}-tool-cards-${idx}`}
+                                  className="space-y-2.5"
+                                >
+                                  {parsed.products.map((product) => (
+                                    <ConciergeProductMiniCard
+                                      key={product.slug}
+                                      product={product}
+                                      region={region}
+                                      isCompared={comparedIds.includes(
+                                        product.id
+                                      )}
+                                      onToggleCompare={onToggleCompare}
+                                    />
+                                  ))}
+                                </div>
+                              );
+                            }
+                          }
+
+                          return null;
+                        })}
+                      </div>
+                    );
+                  }
+
+                  const legacyToolInvocations = Array.isArray(
+                    msgRecord.toolInvocations
+                  )
+                    ? (msgRecord.toolInvocations as unknown[])
+                    : [];
+
                   return (
                     <div key={message.id} className="space-y-3">
-                      {message.parts.map((part, idx) => {
-                        if (part.type === "text" && part.text.trim()) {
+                      {legacyToolInvocations.map((inv, idx) => {
+                        const parsed = parseToolInvocationRecord(inv);
+                        if (!parsed) return null;
+
+                        if (parsed.state !== "result") {
                           return (
                             <div
-                              key={`${message.id}-text-${idx}`}
-                              className="rounded-2xl rounded-bl-sm border border-[#E4E4E7] bg-white px-4 py-3"
+                              key={`${message.id}-legacy-loading-${idx}`}
+                              className="flex items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 font-mono text-xs text-[#52525B]"
                             >
-                              <FormattedAssistantText text={part.text} />
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
+                              <span>
+                                Checking AmongPicks tested catalog...
+                              </span>
                             </div>
                           );
                         }
 
-                        const toolPart = extractRecommendToolPart(part);
-                        if (toolPart) {
-                          if (
-                            toolPart.state === "input-streaming" ||
-                            toolPart.state === "input-available"
-                          ) {
-                            return (
-                              <div
-                                key={`${message.id}-tool-loading-${idx}`}
-                                className="flex items-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 font-mono text-xs text-[#52525B]"
-                              >
-                                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
-                                <span>
-                                  Checking AmongPicks tested catalog...
-                                </span>
-                              </div>
-                            );
-                          }
-
-                          if (
-                            toolPart.state === "output-available" &&
-                            toolPart.products.length > 0
-                          ) {
-                            return (
-                              <div
-                                key={`${message.id}-tool-cards-${idx}`}
-                                className="space-y-2.5"
-                              >
-                                {toolPart.products.map((product) => (
-                                  <ConciergeProductMiniCard
-                                    key={product.slug}
-                                    product={product}
-                                    region={region}
-                                    isCompared={comparedIds.includes(product.id)}
-                                    onToggleCompare={onToggleCompare}
-                                  />
-                                ))}
-                              </div>
-                            );
-                          }
-                        }
-
-                        return null;
+                        return parsed.products.length > 0 ? (
+                          <div
+                            key={`${message.id}-legacy-cards-${idx}`}
+                            className="space-y-2.5"
+                          >
+                            {parsed.products.map((product) => (
+                              <ConciergeProductMiniCard
+                                key={product.slug}
+                                product={product}
+                                region={region}
+                                isCompared={comparedIds.includes(product.id)}
+                                onToggleCompare={onToggleCompare}
+                              />
+                            ))}
+                          </div>
+                        ) : null;
                       })}
+
+                      {message.content.trim() && (
+                        <div className="rounded-2xl rounded-bl-sm border border-[#E4E4E7] bg-white px-4 py-3">
+                          <FormattedAssistantText text={message.content} />
+                        </div>
+                      )}
                     </div>
                   );
                 })
               )}
 
               {/* Streaming Status Indicator */}
-              {status === "submitted" && (
+              {isLoading && (
                 <div className="flex items-center gap-2 px-1 font-mono text-xs text-[#71717A]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
                   <span>Analyzing specs &amp; dual-market stock...</span>
@@ -602,22 +661,25 @@ export function AiConciergeDrawer({
 
             {/* Footer Input Form + Compliance Notice */}
             <footer className="border-t border-[#E4E4E7] bg-white px-4 py-3 sm:px-5">
-              <form onSubmit={handleSubmit} className="flex items-center gap-2">
+              <form
+                onSubmit={handleFormSubmit}
+                className="flex items-center gap-2"
+              >
                 <input
                   ref={inputRef}
                   type="text"
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={handleInputChange}
                   placeholder={
                     region === "NG"
                       ? "Ask about power banks, Starlink backup, Jumia gear..."
                       : "Ask about 140W USB-C power banks, GaN chargers..."
                   }
-                  disabled={isStreaming}
+                  disabled={isLoading}
                   className="h-10 flex-1 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 text-sm text-[#18181B] placeholder:text-[#71717A] focus:border-[#18181B] focus:bg-white focus:outline-none disabled:opacity-60"
                 />
 
-                {isStreaming ? (
+                {isLoading ? (
                   <button
                     type="button"
                     onClick={stop}
