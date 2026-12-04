@@ -1,7 +1,7 @@
 import { cookies, headers } from "next/headers";
-import { SEED_PRODUCTS } from "@/data/seedProducts";
-import { RegionCode } from "@/types/product";
-import { StorefrontClient } from "@/components/StorefrontClient";
+import { SEED_PRODUCTS } from "@/src/data/seedProducts";
+import { RegionCode } from "@/src/types/product";
+import { StorefrontClient } from "@/src/components/StorefrontClient";
 
 export default async function HomePage() {
   const cookieStore = await cookies();
