@@ -1,7 +1,8 @@
+// File: src/components/StorefrontClient.tsx
 "use client";
 
 import { useMemo, useState } from "react";
-import { PackageSearch } from "lucide-react";
+import { PackageSearch, Sparkles } from "lucide-react";
 import {
   BadgeFilter,
   PersonaTag,
@@ -17,6 +18,7 @@ import { ProductCard } from "./ProductCard";
 import { ComparisonDrawer } from "./ComparisonDrawer";
 import { MobileBottomBar } from "./MobileBottomBar";
 import { Footer } from "./Footer";
+import { AiConciergeDrawer } from "./AiConciergeDrawer";
 
 interface StorefrontClientProps {
   initialProducts: Product[];
@@ -41,13 +43,14 @@ export function StorefrontClient({
   const [compareItems, setCompareItems] = useState<Product[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
 
-  // AI Concierge Hook State (Upgraded to full streaming drawer in Sprint 3)
-  const [aiPromptPreview, setAiPromptPreview] = useState<string | null>(null);
+  // AI Concierge Slide-Over Drawer State
+  const [isAiOpen, setIsAiOpen] = useState<boolean>(false);
+  const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
 
   // Persist manual region choice for 30 days via cookie
   const handleRegionChange = (region: RegionCode) => {
     setActiveRegion(region);
-    document.cookie = `region_pref=${region}; path=/; max-age=2592000`;
+    document.cookie = `region_pref=${region}; path=/; max-age=2592000; SameSite=Lax`;
   };
 
   // Toggle product in comparison tray (capped at 3 items)
@@ -64,11 +67,11 @@ export function StorefrontClient({
     });
   };
 
+  // Launch AI Gear Concierge (optionally auto-submitting a prompt from Hero or ProductCard)
   const handleOpenAiConcierge = (prompt?: string) => {
-    setAiPromptPreview(
-      prompt ||
-        "Tell me what gear you need (budget, devices, or backup hours) and I'll match verified picks."
-    );
+    const trimmed = prompt?.trim();
+    setAiInitialPrompt(trimmed && trimmed.length > 0 ? trimmed : null);
+    setIsAiOpen(true);
   };
 
   // Compute filtered & sorted catalog
@@ -178,25 +181,6 @@ export function StorefrontClient({
       />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 sm:px-6 lg:px-8">
-        {/* Sprint 2 AI Concierge Preview Banner (Replaced by full streaming drawer in Sprint 3) */}
-        {aiPromptPreview && (
-          <div className="mb-6 flex items-center justify-between rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-sm text-ink">
-            <div>
-              <span className="font-mono text-xs font-semibold text-accent uppercase">
-                AI Concierge Queued (Sprint 3):{" "}
-              </span>
-              <span>{aiPromptPreview}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAiPromptPreview(null)}
-              className="ml-4 font-mono text-xs text-ink-muted hover:text-ink"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
         <SmartFilterBar
           activeRegion={activeRegion}
           priceTier={priceTier}
@@ -242,13 +226,29 @@ export function StorefrontClient({
               Try clearing one of your filters or ask our AI Concierge to find
               the closest lab-tested alternative.
             </p>
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className="btn-international mt-5"
-            >
-              Reset All Filters
-            </button>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="btn-international"
+              >
+                Reset All Filters
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleOpenAiConcierge(
+                    searchQuery.trim()
+                      ? `Recommend the best verified alternative for "${searchQuery.trim()}".`
+                      : "Help me pick the right Tech & Power gear for my setup."
+                  )
+                }
+                className="btn-region-secondary inline-flex items-center gap-1.5"
+              >
+                <Sparkles className="h-4 w-4 text-accent" />
+                <span>Ask AI Concierge</span>
+              </button>
+            </div>
           </div>
         )}
       </main>
@@ -266,6 +266,16 @@ export function StorefrontClient({
           setCompareItems([]);
           setIsCompareOpen(false);
         }}
+      />
+
+      <AiConciergeDrawer
+        isOpen={isAiOpen}
+        onClose={() => setIsAiOpen(false)}
+        region={activeRegion}
+        initialPrompt={aiInitialPrompt}
+        onClearInitialPrompt={() => setAiInitialPrompt(null)}
+        comparedIds={compareItems.map((item) => item.id)}
+        onToggleCompare={handleToggleCompare}
       />
 
       <MobileBottomBar
