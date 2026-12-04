@@ -1,15 +1,9 @@
-// File: src/lib/supabase/server.ts
+l// File: src/lib/supabase/server.ts
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { SEED_PRODUCTS } from "@/data/seedProducts";
-import {
-  CategorySlug,
-  PersonaTag,
-  PriceTierGlobal,
-  PriceTierNigeria,
-  Product,
-} from "@/types/product";
+import type { Product } from "@/types/product";
 
 interface ProductRow {
   id: string;
@@ -103,23 +97,26 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     asin: row.asin ?? undefined,
     title: row.title,
     brand: row.brand,
-    category: row.category_slug as CategorySlug,
+    category: row.category_slug as Product["category"],
     verdictBadge: row.verdict_badge ?? undefined,
-    badgeType:
-      (row.badge_type as Product["badgeType"]) ?? undefined,
+    badgeType: (row.badge_type as Product["badgeType"]) ?? undefined,
     summary: row.summary,
     reviewBody: row.review_body ?? undefined,
     imageUrl: row.image_url,
     rating: Number(row.rating) || 4.5,
     reviewCount: Number(row.review_count) || 0,
     amazonUrl: row.amazon_url ?? undefined,
-    amazonPriceTier: (row.amazon_price_tier as PriceTierGlobal) ?? undefined,
+    amazonPriceTier:
+      (row.amazon_price_tier as Product["amazonPriceTier"]) ?? undefined,
     jumiaUrl: row.jumia_url ?? undefined,
-    jumiaPriceTier: (row.jumia_price_tier as PriceTierNigeria) ?? undefined,
+    jumiaPriceTier:
+      (row.jumia_price_tier as Product["jumiaPriceTier"]) ?? undefined,
     specs: row.specs ?? {},
     pros: Array.isArray(row.pros) ? row.pros : [],
     cons: row.cons ?? undefined,
-    personas: Array.isArray(row.personas) ? (row.personas as PersonaTag[]) : [],
+    personas: Array.isArray(row.personas)
+      ? (row.personas as Product["personas"])
+      : [],
     isFeatured: Boolean(row.is_featured),
     verifiedAt: row.verified_at,
   };
