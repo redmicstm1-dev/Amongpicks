@@ -1,5 +1,4 @@
 // File: src/lib/supabase/server.ts
-
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
@@ -47,6 +46,11 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
   if (!isSupabaseConfigured()) return null;
 
   const cookieStore = await cookies();
+  type CookieToSet = {
+    name: string;
+    value: string;
+    options?: Parameters<typeof cookieStore.set>[2];
+  };
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -56,7 +60,7 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet: CookieToSet[]) {
           try {
             cookiesToSet.forEach(({ name, value, options }) => {
               cookieStore.set(name, value, options);
