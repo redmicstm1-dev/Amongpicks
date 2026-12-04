@@ -64,7 +64,11 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
         setAll(cookiesToSet: CookieListToSet) {
           try {
             cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options as Parameters<typeof cookieStore.set>[2]);
+              cookieStore.set(
+                name,
+                value,
+                options as Parameters<typeof cookieStore.set>[2]
+              );
             });
           } catch {
             // Ignored when called from a read-only Server Component render
@@ -103,7 +107,7 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     asin: row.asin ?? undefined,
     title: row.title,
     brand: row.brand,
-    category: row.category_slug as Product["category"],
+    categorySlug: row.category_slug as Product["categorySlug"],
     verdictBadge: row.verdict_badge ?? undefined,
     badgeType: (row.badge_type as Product["badgeType"]) ?? undefined,
     summary: row.summary,
@@ -117,9 +121,9 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     jumiaUrl: row.jumia_url ?? undefined,
     jumiaPriceTier:
       (row.jumia_price_tier as Product["jumiaPriceTier"]) ?? undefined,
-    specs: row.specs ?? {},
+    specs: (row.specs ?? {}) as Product["specs"],
     pros: Array.isArray(row.pros) ? row.pros : [],
-    cons: row.cons ?? undefined,
+    cons: (row.cons ?? undefined) as Product["cons"],
     personas: Array.isArray(row.personas)
       ? (row.personas as Product["personas"])
       : [],
