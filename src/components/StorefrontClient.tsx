@@ -44,7 +44,7 @@ export function StorefrontClient({
   // AI Concierge Hook State (Upgraded to full streaming drawer in Sprint 3)
   const [aiPromptPreview, setAiPromptPreview] = useState<string | null>(null);
 
-  // Persist manual region choice for 30 days
+  // Persist manual region choice for 30 days via cookie
   const handleRegionChange = (region: RegionCode) => {
     setActiveRegion(region);
     document.cookie = `region_pref=${region}; path=/; max-age=2592000`;
