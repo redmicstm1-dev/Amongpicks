@@ -32,6 +32,12 @@ interface ProductRow {
   verified_at: string;
 }
 
+type CookieListToSet = Array<{
+  name: string;
+  value: string;
+  options?: Record<string, unknown>;
+}>;
+
 function isSupabaseConfigured(): boolean {
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -46,11 +52,6 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
   if (!isSupabaseConfigured()) return null;
 
   const cookieStore = await cookies();
-  type CookieToSet = {
-    name: string;
-    value: string;
-    options?: Parameters<typeof cookieStore.set>[2];
-  };
 
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -60,10 +61,10 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet: CookieToSet[]) {
+        setAll(cookiesToSet: CookieListToSet) {
           try {
             cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
+              cookieStore.set(name, value, options as Parameters<typeof cookieStore.set>[2]);
             });
           } catch {
             // Ignored when called from a read-only Server Component render
