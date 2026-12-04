@@ -4,7 +4,6 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { SEED_PRODUCTS } from "@/data/seedProducts";
 import {
-  BadgeType,
   CategorySlug,
   PersonaTag,
   PriceTierGlobal,
@@ -106,7 +105,8 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     brand: row.brand,
     category: row.category_slug as CategorySlug,
     verdictBadge: row.verdict_badge ?? undefined,
-    badgeType: (row.badge_type as BadgeType) ?? undefined,
+    badgeType:
+      (row.badge_type as Product["badgeType"]) ?? undefined,
     summary: row.summary,
     reviewBody: row.review_body ?? undefined,
     imageUrl: row.image_url,
