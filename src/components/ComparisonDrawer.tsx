@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useMemo } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -23,6 +24,27 @@ interface ComparisonDrawerProps {
   onClearAll: () => void;
 }
 
+const SPEC_LABELS: Record<string, string> = {
+  capacity: "Capacity",
+  output: "Max Output",
+  ports: "Ports",
+  runtimeEstimate: "Est. Runtime",
+  weight: "Weight",
+  dimensions: "Dimensions",
+  warranty: "Warranty",
+  material: "Material",
+  power: "Power",
+};
+
+function formatSpecLabel(key: string): string {
+  if (SPEC_LABELS[key]) return SPEC_LABELS[key];
+  return key
+    .replace(/([A-Z])/g, " $1")
+    .replace(/[_-]/g, " ")
+    .replace(/^\w/, (char) => char.toUpperCase())
+    .trim();
+}
+
 export function ComparisonDrawer({
   items,
   isOpen,
@@ -32,12 +54,45 @@ export function ComparisonDrawer({
   onRemoveItem,
   onClearAll,
 }: ComparisonDrawerProps) {
-  // Hide completely when no products are ticked for comparison
+  // Close on Escape key & lock background scroll when open
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  // Dynamically collect all spec keys present across the compared products
+  const specKeys = useMemo(() => {
+    const keys = new Set<string>();
+    items.forEach((product) => {
+      if (product.specs && typeof product.specs === "object") {
+        Object.entries(product.specs).forEach(([key, value]) => {
+          if (value !== undefined && value !== null && String(value).trim() !== "") {
+            keys.add(key);
+          }
+        });
+      }
+    });
+    return Array.from(keys);
+  }, [items]);
+
   if (items.length === 0) return null;
+
+  const isNigeriaRegion = activeRegion === "NG";
 
   return (
     <>
-      {/* Floating Sticky Comparison Pill (Positioned cleanly above Mobile Thumb Bar) */}
       {!isOpen && (
         <div className="fixed bottom-20 left-1/2 z-30 -translate-x-1/2 md:bottom-6">
           <div className="flex items-center gap-3 rounded-full border border-hairline-strong bg-ink px-4 py-2.5 text-white shadow-lg">
@@ -66,11 +121,9 @@ export function ComparisonDrawer({
         </div>
       )}
 
-      {/* Framer Motion Slide-Up Comparison Drawer */}
       <AnimatePresence>
         {isOpen && (
           <>
-            {/* Frosted Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -79,8 +132,10 @@ export function ComparisonDrawer({
               className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs"
             />
 
-            {/* Slide-Up Editorial Sheet */}
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Side-by-Side Product Comparison"
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
@@ -123,7 +178,7 @@ export function ComparisonDrawer({
                   </div>
                 </div>
 
-                {/* Responsive Horizontal Scroll Spec Table */}
+                {/* Comparison Table */}
                 <div className="overflow-x-auto pb-4">
                   <table className="w-full min-w-[640px] border-collapse text-left">
                     <thead>
@@ -165,7 +220,7 @@ export function ComparisonDrawer({
                     </thead>
 
                     <tbody className="divide-y divide-hairline text-sm">
-                      {/* Rating & Dual-Market Price Tiers */}
+                      {/* Rating & Price Tier */}
                       <tr>
                         <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
                           Rating &amp; Tier
@@ -185,87 +240,132 @@ export function ComparisonDrawer({
                               </span>
                             </div>
                             <div className="mt-1 text-ink-muted">
-                              🌍 {product.amazonPriceTier || "N/A"} · 🇳🇬{" "}
-                              {product.jumiaPriceTier || "N/A"}
+                              {isNigeriaRegion ? (
+                                <>
+                                  🇳🇬 {product.jumiaPriceTier || "N/A"} · 🌍{" "}
+                                  {product.amazonPriceTier || "N/A"}
+                                </>
+                              ) : (
+                                <>
+                                  🌍 {product.amazonPriceTier || "N/A"}
+                                  {product.jumiaPriceTier
+                                    ? ` · 🇳🇬 ${product.jumiaPriceTier}`
+                                    : ""}
+                                </>
+                              )}
                             </div>
                           </td>
                         ))}
                       </tr>
 
-                      {/* Battery Capacity */}
+                      {/* Dynamic Product Specs */}
+                      {specKeys.map((specKey) => (
+                        <tr key={specKey}>
+                          <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
+                            {formatSpecLabel(specKey)}
+                          </td>
+                          {items.map((product) => (
+                            <td
+                              key={product.id}
+                              className="px-4 py-3.5 font-mono text-xs text-ink"
+                            >
+                              {product.specs?.[specKey as keyof typeof product.specs] || "—"}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+
+                      {/* Pros / Why Buy */}
                       <tr>
-                        <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
-                          Capacity
+                        <td className="py-3.5 pr-4 align-top font-mono text-xs font-medium text-ink-muted">
+                          Why Buy
                         </td>
                         {items.map((product) => (
                           <td
                             key={product.id}
-                            className="px-4 py-3.5 font-mono text-xs text-ink"
+                            className="px-4 py-3.5 align-top text-xs text-ink"
                           >
-                            {product.specs.capacity || "—"}
+                            {product.pros && product.pros.length > 0 ? (
+                              <ul className="space-y-1.5">
+                                {product.pros.map((pro, idx) => (
+                                  <li
+                                    key={idx}
+                                    className="flex items-start gap-1.5 leading-relaxed"
+                                  >
+                                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                    <span>{pro}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <span className="text-ink-subtle">—</span>
+                            )}
                           </td>
                         ))}
                       </tr>
 
-                      {/* Max Output */}
+                      {/* Cons / Trade-Off */}
                       <tr>
-                        <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
-                          Max Output
+                        <td className="py-3.5 pr-4 align-top font-mono text-xs font-medium text-ink-muted">
+                          Trade-Off
                         </td>
                         {items.map((product) => (
                           <td
                             key={product.id}
-                            className="px-4 py-3.5 font-mono text-xs text-ink"
+                            className="px-4 py-3.5 align-top text-xs text-ink-muted"
                           >
-                            {product.specs.output || "—"}
+                            {product.cons ? (
+                              <div className="flex items-start gap-1.5 leading-relaxed">
+                                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                                <span>
+                                  {Array.isArray(product.cons)
+                                    ? product.cons.join("; ")
+                                    : product.cons}
+                                </span>
+                              </div>
+                            ) : (
+                              <span>—</span>
+                            )}
                           </td>
                         ))}
                       </tr>
 
-                      {/* Port Selection */}
+                      {/* Outbound Affiliate CTA */}
                       <tr>
-                        <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
-                          Ports
+                        <td className="py-4 pr-4 font-mono text-xs font-medium text-ink-muted">
+                          Buy Direct
                         </td>
-                        {items.map((product) => (
-                          <td
-                            key={product.id}
-                            className="px-4 py-3.5 font-mono text-xs text-ink"
-                          >
-                            {product.specs.ports || "—"}
-                          </td>
-                        ))}
+                        {items.map((product) => {
+                          const useJumia =
+                            isNigeriaRegion && Boolean(product.jumiaUrl);
+                          const targetHref = `/go/${product.slug}?region=${activeRegion}&source=compare_drawer`;
+                          const ctaLabel = useJumia
+                            ? "Check Price on Jumia"
+                            : "Check Price on Amazon";
+
+                          return (
+                            <td key={product.id} className="px-4 py-4">
+                              <a
+                                href={targetHref}
+                                target="_blank"
+                                rel="nofollow sponsored noopener noreferrer"
+                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-accent-hover"
+                              >
+                                <span>{ctaLabel}</span>
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </a>
+                            </td>
+                          );
+                        })}
                       </tr>
-
-{/* Real-World Runtime Estimate */}
-Est. Runtime
-{items.map((product) => (
-{product.specs.runtimeEstimate || "—"}))}
-{/* Physical Weight */}
-Weight
-{items.map((product) => (
-{product.specs.weight || "—"}))}
-{/* Key Editorial Pros */}
-Why Buy
-{items.map((product) => (
-{product.pros.map((pro, i) => ())}
-))}
-{/* Main Trade-Off / Caveat */}
-Trade-Off
-{items.map((product) => (
-{product.cons ? (
-) : (
-"—"
-)}
-))}
-{/* Direct Dual-Market Buy CTAs */}
-Buy Direct
-{items.map((product) => (
-))}
-</motion.div>
-</>
-)}
-
-</>
-);
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </>
+  );
 }
