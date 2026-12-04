@@ -67,7 +67,8 @@ export const SEED_PRODUCTS: Product[] = [
     personas: ["under-100", "travel-edc", "home-backup"],
     rating: 4.6,
     reviewCount: 12850,
-    imageUrl: "https://jumia.is",
+    imageUrl:
+      "https://jumia.is",
     amazonAsin: "B09V5K4J8P",
     amazonUrl: "https://amazon.com",
     amazonPriceTier: "$",
