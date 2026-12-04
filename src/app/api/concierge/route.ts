@@ -2,11 +2,10 @@
 import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
 import {
-  convertToModelMessages,
-  stepCountIs,
+  convertToCoreMessages,
   streamText,
   tool,
-  type UIMessage,
+  type Message,
 } from "ai";
 import { z } from "zod";
 import { getPublishedProducts } from "@/lib/supabase/server";
@@ -16,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 interface ConciergeRequestBody {
-  messages?: UIMessage[];
+  messages?: Message[];
   region?: RegionCode;
 }
 
@@ -49,10 +48,7 @@ function resolveLanguageModel() {
   return null;
 }
 
-function resolveRegion(
-  requestedRegion: unknown,
-  req: Request
-): RegionCode {
+function resolveRegion(requestedRegion: unknown, req: Request): RegionCode {
   if (requestedRegion === "NG" || requestedRegion === "GLOBAL") {
     return requestedRegion;
   }
@@ -200,14 +196,14 @@ export async function POST(req: Request) {
   const result = streamText({
     model,
     system: buildSystemPrompt(region, catalog),
-    messages: await convertToModelMessages(body.messages),
-    stopWhen: stepCountIs(4),
+    messages: convertToCoreMessages(body.messages),
+    maxSteps: 4,
     abortSignal: req.signal,
     tools: {
       recommendProducts: tool({
         description:
           "Searches and returns verified AmongPicks catalog products so the UI can display interactive product cards with specs, price tiers, and direct Amazon/Jumia CTAs.",
-        inputSchema: z.object({
+        parameters: z.object({
           slugs: z
             .array(z.string())
             .optional()
@@ -301,5 +297,5 @@ export async function POST(req: Request) {
     },
   });
 
-  return result.toUIMessageStreamResponse();
+  return result.toDataStreamResponse();
 }
