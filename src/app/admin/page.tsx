@@ -192,8 +192,12 @@ function parseSpecsInput(
   return specs;
 }
 
-function formatSpecsForTextarea(specs: Record<string, string>): string {
-  return Object.entries(specs)
+function formatSpecsForTextarea(specs: Product["specs"]): string {
+  return Object.entries(specs as Record<string, unknown>)
+    .filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" && entry[1].trim().length > 0
+    )
     .map(([k, v]) => `${k}: ${v}`)
     .join("\n");
 }
