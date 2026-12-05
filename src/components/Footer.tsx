@@ -1,20 +1,21 @@
+// File: src/components/Footer.tsx
 import Link from "next/link";
 
 export function Footer() {
+  const currentYear = new Date().getUTCFullYear();
+
   return (
-    <footer className="mt-20 border-t border-hairline bg-white pb-24 md:pb-12">
+    <footer className="mt-16 border-t border-hairline bg-white pb-28 md:pb-12">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-8 md:flex-row md:items-start">
-          {/* Brand Summary */}
+          {/* Brand Summary (Clean wordmark matching Navbar) */}
           <div className="max-w-md">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-ink font-display text-xs font-extrabold text-white">
-                AP
-              </span>
-              <span className="font-display text-base font-extrabold tracking-tight text-ink">
-                Among<span className="text-accent">Picks</span>
-              </span>
-            </div>
+            <Link
+              href="/"
+              className="inline-block font-display text-lg font-extrabold tracking-tight text-ink"
+            >
+              Among<span className="text-accent">Picks</span>
+            </Link>
             <p className="mt-3 text-sm leading-relaxed text-ink-muted">
               Independent editorial reviews and lab-verified buying guides for
               Tech, Portable Power, and Creator Desk gear—built for both
@@ -23,9 +24,9 @@ export function Footer() {
           </div>
 
           {/* Navigation Columns */}
-          <div className="flex flex-wrap gap-10 text-sm">
+          <div className="flex flex-wrap gap-10 text-sm sm:gap-14">
             <div>
-              <h4 className="font-mono text-xs font-semibold uppercase text-ink">
+              <h4 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
                 Buying Guides
               </h4>
               <ul className="mt-3 space-y-2 text-ink-muted">
@@ -44,11 +45,21 @@ export function Footer() {
                     GaN Fast Chargers
                   </Link>
                 </li>
+                <li>
+                  <Link href="/best/creator-desk" className="hover:text-ink">
+                    Creator Desk Gear
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/best/audio-wearables" className="hover:text-ink">
+                    Audio &amp; Wearables
+                  </Link>
+                </li>
               </ul>
             </div>
 
             <div>
-              <h4 className="font-mono text-xs font-semibold uppercase text-ink">
+              <h4 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
                 Editorial &amp; Legal
               </h4>
               <ul className="mt-3 space-y-2 text-ink-muted">
@@ -80,11 +91,18 @@ export function Footer() {
           an Amazon Associate, we earn from qualifying purchases. We also
           participate in the Jumia KOL Affiliate Program for Nigerian shoppers.
           Product availability and pricing are subject to change on the
-          respective merchant storefronts.
+          respective merchant storefronts.{" "}
+          <Link
+            href="/affiliate-disclosure"
+            className="font-medium text-ink-muted underline underline-offset-4 hover:text-ink"
+          >
+            Read full disclosure
+          </Link>
+          .
         </div>
 
         <p className="mt-6 font-mono text-xs text-ink-subtle">
-          © {new Date().getFullYear()} AmongPicks. All rights reserved.
+          © {currentYear} AmongPicks. All rights reserved.
         </p>
       </div>
     </footer>
