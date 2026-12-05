@@ -19,7 +19,6 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -29,6 +28,10 @@ import {
   mapProductRowToProduct,
   type ProductRow,
 } from "@/lib/supabase/server";
+import {
+  AdminProductForm,
+  type AdminEditableProduct,
+} from "@/components/AdminProductForm";
 import type { Product } from "@/types/product";
 
 export const dynamic = "force-dynamic";
@@ -65,24 +68,10 @@ interface AdminProductRecord extends Product {
   isPublished: boolean;
   tagline: string;
   reviewBody: string;
+  galleryUrls: string[];
 }
 
 const ADMIN_COOKIE_NAME = "amongpicks_admin_session";
-
-const CATEGORY_OPTIONS = [
-  { slug: "power-banks", label: "Power Banks" },
-  { slug: "gan-chargers", label: "GaN Chargers" },
-  { slug: "power-stations", label: "Power Stations" },
-  { slug: "creator-desk", label: "Creator Desk Gear" },
-  { slug: "audio-wearables", label: "Audio & Wearables" },
-];
-
-const BADGE_OPTIONS = [
-  "Editor's Choice",
-  "Best Value",
-  "Trending",
-  "Heavy-Duty Pick",
-];
 
 // ============================================================================
 // AUTHENTICATION HELPERS (HMAC-SHA256 + Timing-Safe Comparison)
@@ -199,6 +188,41 @@ function parseSpecsInput(
   return specs;
 }
 
+function parseGalleryUrls(
+  raw: FormDataEntryValue | null,
+  primaryUrl: string
+): string[] {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+
+    const seen = new Set<string>([primaryUrl]);
+    const cleaned: string[] = [];
+
+    for (const item of parsed) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (/^https?:\/\//i.test(trimmed) && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        cleaned.push(trimmed);
+      }
+    }
+    return cleaned;
+  } catch {
+    return [];
+  }
+}
+
+function normalizeGalleryArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is string => typeof item === "string")
+    .map((u) => u.trim())
+    .filter((u) => /^https?:\/\//i.test(u));
+}
+
 function formatSpecsForTextarea(specs: Product["specs"]): string {
   return Object.entries(specs as Record<string, unknown>)
     .filter(
@@ -242,7 +266,7 @@ async function loginAction(formData: FormData) {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    path: "/admin",
+    path: "/", // Shared across /admin and /api/admin/upload
     maxAge: 60 * 60 * 24 * 7,
   });
 
@@ -253,7 +277,13 @@ async function logoutAction() {
   "use server";
 
   const cookieStore = await cookies();
-  cookieStore.delete(ADMIN_COOKIE_NAME);
+  cookieStore.set(ADMIN_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
   redirect("/admin?notice=Signed+out.");
 }
 
@@ -303,7 +333,7 @@ async function saveProductAction(formData: FormData) {
   const originalSlug = String(formData.get("original_slug") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const rawSlug = String(formData.get("slug") ?? "").trim();
-  const slug = slugify(rawSlug || name);
+  let slug = slugify(rawSlug || name);
 
   const brand = String(formData.get("brand") ?? "").trim();
   const categorySlug = String(formData.get("category_slug") ?? "").trim();
@@ -315,6 +345,7 @@ async function saveProductAction(formData: FormData) {
   ).trim();
   const reviewBodyInput = String(formData.get("review_body") ?? "").trim();
   const imageUrl = String(formData.get("image_url") ?? "").trim();
+  const galleryUrls = parseGalleryUrls(formData.get("gallery_urls"), imageUrl);
 
   const ratingNum = Number(formData.get("rating") ?? 4.7);
   const rating = Number.isFinite(ratingNum)
@@ -345,7 +376,7 @@ async function saveProductAction(formData: FormData) {
 
   if (!slug || !name || !brand || !categorySlug || !imageUrl) {
     redirect(
-      "/admin?error=Name,+Slug,+Brand,+Category,+and+Image+URL+are+required."
+      "/admin?error=Title,+Brand,+Category,+and+Primary+Image+are+required."
     );
   }
 
@@ -355,59 +386,113 @@ async function saveProductAction(formData: FormData) {
     );
   }
 
-  const payload = {
-    slug,
-    name,
-    brand,
-    category_slug: categorySlug,
-    verdict_badge: verdictBadge,
-    tagline: taglineInput || editorialSummary.slice(0, 140) || name,
-    editorial_summary: editorialSummary || taglineInput || name,
-    review_body: reviewBodyInput || editorialSummary || name,
-    image_url: imageUrl,
-    rating,
-    review_count: reviewCount,
-    price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
-      ? priceTierGlobal
-      : "$$",
-    price_tier_ng: ["₦", "₦₦", "₦₦₦"].includes(priceTierNg)
-      ? priceTierNg
-      : "₦₦",
-    amazon_asin: amazonAsin,
-    amazon_url: amazonUrl,
-    jumia_url: jumiaUrl,
-    available_global: Boolean(amazonUrl),
-    available_ng: Boolean(jumiaUrl),
-    specs,
-    pros:
-      pros.length > 0
-        ? pros
-        : ["Lab-vetted performance and verified regional availability"],
-    cons,
-    persona_tags: personaTags,
-    is_featured: isFeatured,
-    is_published: isPublished,
-    verified_at: new Date().toISOString(),
-  };
-
-  const targetSlug = originalSlug || slug;
-
-  const { data: existing } = await supabaseAdmin
-    .from("products")
-    .select("id")
-    .eq("slug", targetSlug)
-    .maybeSingle();
-
-  if (existing?.id) {
-    const { error } = await supabaseAdmin
+  if (originalSlug) {
+    // Editing an existing record
+    const { data: existing } = await supabaseAdmin
       .from("products")
-      .update(payload)
-      .eq("id", existing.id);
+      .select("id")
+      .eq("slug", originalSlug)
+      .maybeSingle();
 
-    if (error) {
-      redirect(`/admin?error=${encodeURIComponent(error.message)}`);
+    const payload = {
+      slug,
+      name,
+      brand,
+      category_slug: categorySlug,
+      verdict_badge: verdictBadge,
+      tagline: taglineInput || editorialSummary.slice(0, 140) || name,
+      editorial_summary: editorialSummary || taglineInput || name,
+      review_body: reviewBodyInput || editorialSummary || name,
+      image_url: imageUrl,
+      gallery_urls: galleryUrls,
+      rating,
+      review_count: reviewCount,
+      price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
+        ? priceTierGlobal
+        : "$$",
+      price_tier_ng: ["₦", "₦₦", "₦₦₦"].includes(priceTierNg)
+        ? priceTierNg
+        : "₦₦",
+      amazon_asin: amazonAsin,
+      amazon_url: amazonUrl,
+      jumia_url: jumiaUrl,
+      available_global: Boolean(amazonUrl),
+      available_ng: Boolean(jumiaUrl),
+      specs,
+      pros:
+        pros.length > 0
+          ? pros
+          : ["Lab-vetted performance and verified regional availability"],
+      cons,
+      persona_tags: personaTags,
+      is_featured: isFeatured,
+      is_published: isPublished,
+      verified_at: new Date().toISOString(),
+    };
+
+    if (existing?.id) {
+      const { error } = await supabaseAdmin
+        .from("products")
+        .update(payload)
+        .eq("id", existing.id);
+
+      if (error) {
+        redirect(`/admin?error=${encodeURIComponent(error.message)}`);
+      }
+    } else {
+      const { error } = await supabaseAdmin.from("products").insert(payload);
+      if (error) {
+        redirect(`/admin?error=${encodeURIComponent(error.message)}`);
+      }
     }
   } else {
+    // Creating a new record -> ensure unique slug if title collides
+    const { data: collision } = await supabaseAdmin
+      .from("products")
+      .select("id")
+      .eq("slug", slug)
+      .maybeSingle();
+
+    if (collision?.id) {
+      slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    }
+
+    const payload = {
+      slug,
+      name,
+      brand,
+      category_slug: categorySlug,
+      verdict_badge: verdictBadge,
+      tagline: taglineInput || editorialSummary.slice(0, 140) || name,
+      editorial_summary: editorialSummary || taglineInput || name,
+      review_body: reviewBodyInput || editorialSummary || name,
+      image_url: imageUrl,
+      gallery_urls: galleryUrls,
+      rating,
+      review_count: reviewCount,
+      price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
+        ? priceTierGlobal
+        : "$$",
+      price_tier_ng: ["₦", "₦₦", "₦₦₦"].includes(priceTierNg)
+        ? priceTierNg
+        : "₦₦",
+      amazon_asin: amazonAsin,
+      amazon_url: amazonUrl,
+      jumia_url: jumiaUrl,
+      available_global: Boolean(amazonUrl),
+      available_ng: Boolean(jumiaUrl),
+      specs,
+      pros:
+        pros.length > 0
+          ? pros
+          : ["Lab-vetted performance and verified regional availability"],
+      cons,
+      persona_tags: personaTags,
+      is_featured: isFeatured,
+      is_published: isPublished,
+      verified_at: new Date().toISOString(),
+    };
+
     const { error } = await supabaseAdmin.from("products").insert(payload);
     if (error) {
       redirect(`/admin?error=${encodeURIComponent(error.message)}`);
@@ -422,7 +507,7 @@ async function saveProductAction(formData: FormData) {
   revalidatePath(`/best/${categorySlug}`);
 
   redirect(
-    `/admin?notice=${encodeURIComponent(`Saved "${name}" and updated live catalog.`)}`
+    `/admin?notice=${encodeURIComponent(`Saved "${name}" (${slug}) and updated live catalog.`)}`
   );
 }
 
@@ -553,7 +638,11 @@ async function loadAdminDashboardData() {
   }
 
   const rawProducts = (productsRes.data ?? []) as Array<
-    ProductRow & { tagline?: string | null; review_body?: string | null }
+    ProductRow & {
+      tagline?: string | null;
+      review_body?: string | null;
+      gallery_urls?: unknown;
+    }
   >;
 
   const products: AdminProductRecord[] = rawProducts.map((row) => ({
@@ -561,6 +650,7 @@ async function loadAdminDashboardData() {
     isPublished: Boolean(row.is_published),
     tagline: row.tagline ?? "",
     reviewBody: row.review_body ?? "",
+    galleryUrls: normalizeGalleryArray(row.gallery_urls),
   }));
 
   const clicks = (clicksRes.data ?? []) as ClickRow[];
@@ -611,8 +701,8 @@ export default async function AdminDashboardPage({
             Internal CMS &amp; Click Telemetry
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-            Sign in to manage Amazon &amp; Jumia product picks, refresh
-            verification timestamps, and inspect outbound CTR telemetry.
+            Sign in to manage Amazon &amp; Jumia product picks, upload images,
+            and inspect outbound CTR telemetry.
           </p>
 
           {params.error && (
@@ -688,6 +778,34 @@ export default async function AdminDashboardPage({
 
   const editingProduct = params.edit
     ? products.find((p) => p.slug === params.edit) ?? null
+    : null;
+
+  const editableProduct: AdminEditableProduct | null = editingProduct
+    ? {
+        id: editingProduct.id,
+        slug: editingProduct.slug,
+        title: editingProduct.title,
+        brand: editingProduct.brand,
+        categorySlug: editingProduct.categorySlug,
+        verdictBadge: editingProduct.verdictBadge,
+        editorialSummary: editingProduct.editorialSummary,
+        reviewBody: editingProduct.reviewBody,
+        imageUrl: editingProduct.imageUrl,
+        galleryUrls: editingProduct.galleryUrls,
+        rating: editingProduct.rating,
+        reviewCount: editingProduct.reviewCount,
+        amazonPriceTier: editingProduct.amazonPriceTier,
+        jumiaPriceTier: editingProduct.jumiaPriceTier,
+        amazonAsin: editingProduct.amazonAsin,
+        amazonUrl: editingProduct.amazonUrl,
+        jumiaUrl: editingProduct.jumiaUrl,
+        specsText: formatSpecsForTextarea(editingProduct.specs),
+        prosText: editingProduct.pros.join("\n"),
+        consText: editingProduct.cons.join("\n"),
+        personasText: editingProduct.personas.join(", "),
+        isPublished: editingProduct.isPublished,
+        isFeatured: editingProduct.isFeatured,
+      }
     : null;
 
   // Compute Telemetry Aggregations
@@ -854,13 +972,6 @@ export default async function AdminDashboardPage({
                   products: {productsError}
                 </p>
               )}
-              <p className="text-red-700">
-                Tip: If using the new <code>sb_secret_...</code> key and seeing{" "}
-                <code>api_key_not_valid</code>, try pasting the{" "}
-                <strong>Legacy service_role JWT</strong> from Supabase Dashboard
-                → Settings → API Keys into{" "}
-                <code>SUPABASE_SERVICE_ROLE_KEY</code>.
-              </p>
             </div>
           </div>
         )}
@@ -1180,6 +1291,8 @@ export default async function AdminDashboardPage({
                             </p>
                             <p className="font-mono text-[10px] text-[#71717A]">
                               {product.brand} · {product.slug}
+                              {product.galleryUrls.length > 0 &&
+                                ` · +${product.galleryUrls.length} gallery`}
                             </p>
                           </div>
                         </div>
@@ -1318,8 +1431,8 @@ export default async function AdminDashboardPage({
                   : "Add New Lab-Vetted Product"}
               </h2>
               <p className="text-xs text-[#71717A]">
-                Never enter static dollar or Naira prices—use relative Price
-                Tiers ($/$$/$$$ and ₦/₦₦/₦₦₦) for policy compliance.
+                Slugs auto-generate from the title. Paste image URLs or upload
+                photos directly from your device.
               </p>
             </div>
 
@@ -1354,326 +1467,11 @@ export default async function AdminDashboardPage({
             )}
           </div>
 
-          <form
+          <AdminProductForm
             key={editingProduct?.slug ?? "new-product"}
-            action={saveProductAction}
-            className="mt-6 space-y-5"
-          >
-            <input
-              type="hidden"
-              name="original_slug"
-              value={editingProduct?.slug ?? ""}
-            />
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Product Title *
-                </label>
-                <input
-                  name="name"
-                  required
-                  defaultValue={editingProduct?.title ?? ""}
-                  placeholder="Anker Prime 20,000mAh (200W)"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  URL Slug *
-                </label>
-                <input
-                  name="slug"
-                  required
-                  defaultValue={editingProduct?.slug ?? ""}
-                  placeholder="anker-prime-20000mah-200w-power-bank"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Brand *
-                </label>
-                <input
-                  name="brand"
-                  required
-                  defaultValue={editingProduct?.brand ?? ""}
-                  placeholder="Anker"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Category *
-                </label>
-                <select
-                  name="category_slug"
-                  required
-                  defaultValue={editingProduct?.categorySlug ?? "power-banks"}
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
-                >
-                  {CATEGORY_OPTIONS.map((cat) => (
-                    <option key={cat.slug} value={cat.slug}>
-                      {cat.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Verdict Badge
-                </label>
-                <select
-                  name="verdict_badge"
-                  defaultValue={
-                    editingProduct?.verdictBadge ?? "Editor's Choice"
-                  }
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
-                >
-                  {BADGE_OPTIONS.map((badge) => (
-                    <option key={badge} value={badge}>
-                      {badge}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Studio Image URL *
-                </label>
-                <input
-                  name="image_url"
-                  type="url"
-                  required
-                  defaultValue={editingProduct?.imageUrl ?? ""}
-                  placeholder="https://ng.jumia.is/unsafe/fit-in/500x500/..."
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Global Tier / Nigeria Tier
-                </label>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  <select
-                    name="price_tier_global"
-                    defaultValue={editingProduct?.amazonPriceTier ?? "$$"}
-                    className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                  >
-                    <option value="$">$ (Budget)</option>
-                    <option value="$$">$$ (Mid)</option>
-                    <option value="$$$">$$$ (Pro)</option>
-                  </select>
-                  <select
-                    name="price_tier_ng"
-                    defaultValue={editingProduct?.jumiaPriceTier ?? "₦₦"}
-                    className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                  >
-                    <option value="₦">₦ (Budget)</option>
-                    <option value="₦₦">₦₦ (Mid)</option>
-                    <option value="₦₦₦">₦₦₦ (Pro)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Rating (0–5) &amp; Review Count
-                </label>
-                <div className="mt-1.5 grid grid-cols-2 gap-2">
-                  <input
-                    name="rating"
-                    type="number"
-                    step="0.05"
-                    min="0"
-                    max="5"
-                    defaultValue={editingProduct?.rating ?? 4.75}
-                    className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                  />
-                  <input
-                    name="review_count"
-                    type="number"
-                    min="0"
-                    defaultValue={editingProduct?.reviewCount ?? 500}
-                    className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Amazon ASIN (Optional)
-                </label>
-                <input
-                  name="amazon_asin"
-                  defaultValue={editingProduct?.amazonAsin ?? ""}
-                  placeholder="B0BYN8WS9C"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Amazon Base URL * (Tag injected automatically by /go/[slug])
-                </label>
-                <input
-                  name="amazon_url"
-                  type="url"
-                  required
-                  defaultValue={editingProduct?.amazonUrl ?? ""}
-                  placeholder="https://www.amazon.com/dp/B0BYN8WS9C"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Jumia KOL / Storefront URL *
-                </label>
-                <input
-                  name="jumia_url"
-                  type="url"
-                  required
-                  defaultValue={editingProduct?.jumiaUrl ?? ""}
-                  placeholder="https://www.jumia.com.ng/..."
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Editorial Summary *
-                </label>
-                <textarea
-                  name="editorial_summary"
-                  rows={3}
-                  required
-                  defaultValue={editingProduct?.editorialSummary ?? ""}
-                  placeholder="Concise 1-2 sentence Wirecutter-style verdict..."
-                  className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Full Review Body (Shown on /reviews/[slug])
-                </label>
-                <textarea
-                  name="review_body"
-                  rows={3}
-                  defaultValue={editingProduct?.reviewBody ?? ""}
-                  placeholder="Detailed bench-test notes, thermal checks, and Nigerian/Global fit..."
-                  className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Specs (key: value per line)
-                </label>
-                <textarea
-                  name="specs"
-                  rows={4}
-                  defaultValue={
-                    editingProduct
-                      ? formatSpecsForTextarea(editingProduct.specs)
-                      : "capacity: 20,000mAh / 72Wh\noutput: 200W Max (100W/port)\nports: 2x USB-C, 1x USB-A\nweight: 540g\nruntimeEstimate: MacBook: 1.2x · iPhone: 4.1x"
-                  }
-                  className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Top 3 Pros (1 per line)
-                </label>
-                <textarea
-                  name="pros"
-                  rows={4}
-                  defaultValue={editingProduct?.pros.join("\n") ?? ""}
-                  placeholder="Sustains 100W laptop output&#10;Airline carry-on safe&#10;Live OLED wattage screen"
-                  className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Cons (1 per line)
-                </label>
-                <textarea
-                  name="cons"
-                  rows={4}
-                  defaultValue={editingProduct?.cons.join("\n") ?? ""}
-                  placeholder="Bulky vertical footprint&#10;Premium price tier"
-                  className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-                  Persona Tags (comma-separated)
-                </label>
-                <input
-                  name="persona_tags"
-                  defaultValue={
-                    editingProduct?.personas.join(", ") ??
-                    "laptop-power, home-backup, travel-edc"
-                  }
-                  placeholder="under-100, creator-desk, home-backup, laptop-power, travel-edc"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-6 pt-5">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#18181B]">
-                  <input
-                    type="checkbox"
-                    name="is_published"
-                    defaultChecked={editingProduct?.isPublished ?? true}
-                    className="h-4 w-4 rounded border-[#E4E4E7]"
-                  />
-                  <span>Published on Storefront</span>
-                </label>
-
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#18181B]">
-                  <input
-                    type="checkbox"
-                    name="is_featured"
-                    defaultChecked={editingProduct?.isFeatured ?? false}
-                    className="h-4 w-4 rounded border-[#E4E4E7]"
-                  />
-                  <span>Pin as Featured Pick</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E4E4E7] pt-5">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#15803D]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Saving automatically updates verified_at timestamp
-              </span>
-              <button
-                type="submit"
-                className="btn-nigeria px-6 py-2.5 text-xs font-semibold"
-              >
-                {editingProduct ? "Update Product" : "Publish Product"}
-              </button>
-            </div>
-          </form>
+            editingProduct={editableProduct}
+            saveAction={saveProductAction}
+          />
         </section>
       </main>
     </div>
