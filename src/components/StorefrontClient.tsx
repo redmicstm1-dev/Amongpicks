@@ -2,7 +2,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PackageSearch, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, PackageSearch, Sparkles } from "lucide-react";
 import {
   BadgeFilter,
   PersonaTag,
@@ -24,6 +25,14 @@ interface StorefrontClientProps {
   initialProducts: Product[];
   initialRegion: RegionCode;
 }
+
+const CATEGORY_TITLES: Record<string, string> = {
+  "power-banks": "Power Banks",
+  "gan-chargers": "GaN Chargers",
+  "power-stations": "Power Stations",
+  "creator-desk": "Creator Desk Gear",
+  "audio-wearables": "Audio & Wearables",
+};
 
 export function StorefrontClient({
   initialProducts,
@@ -67,11 +76,17 @@ export function StorefrontClient({
     });
   };
 
-  // Launch AI Gear Concierge (optionally auto-submitting a prompt from Hero or ProductCard)
+  // Launch AI Gear Concierge (closes Compare drawer to avoid stacked overlays)
   const handleOpenAiConcierge = (prompt?: string) => {
     const trimmed = prompt?.trim();
+    setIsCompareOpen(false);
     setAiInitialPrompt(trimmed && trimmed.length > 0 ? trimmed : null);
     setIsAiOpen(true);
+  };
+
+  const handleOpenCompare = () => {
+    setIsAiOpen(false);
+    setIsCompareOpen(true);
   };
 
   // Compute filtered & sorted catalog
@@ -97,16 +112,29 @@ export function StorefrontClient({
       if (priceTier !== "all") {
         const tierString =
           activeRegion === "NG"
-            ? product.jumiaPriceTier
-            : product.amazonPriceTier;
+            ? product.jumiaPriceTier ?? product.amazonPriceTier
+            : product.amazonPriceTier ?? product.jumiaPriceTier;
         const level = tierString ? tierString.length : 0;
         if (priceTier === "budget" && level !== 1) return false;
         if (priceTier === "mid" && level !== 2) return false;
         if (priceTier === "pro" && level !== 3) return false;
       }
       if (query) {
-        const haystack =
-          `${product.title} ${product.brand} ${product.categorySlug} ${product.editorialSummary}`.toLowerCase();
+        const specsText = Object.values(product.specs)
+          .filter(Boolean)
+          .join(" ");
+        const haystack = [
+          product.title,
+          product.brand,
+          product.categorySlug,
+          product.verdictBadge ?? "",
+          product.editorialSummary,
+          ...product.pros,
+          ...product.personas,
+          specsText,
+        ]
+          .join(" ")
+          .toLowerCase();
         if (!haystack.includes(query)) return false;
       }
       return true;
@@ -118,12 +146,12 @@ export function StorefrontClient({
       if (sortBy === "tier-asc") {
         const aLen =
           (activeRegion === "NG"
-            ? a.jumiaPriceTier?.length
-            : a.amazonPriceTier?.length) || 99;
+            ? (a.jumiaPriceTier ?? a.amazonPriceTier)?.length
+            : (a.amazonPriceTier ?? a.jumiaPriceTier)?.length) || 99;
         const bLen =
           (activeRegion === "NG"
-            ? b.jumiaPriceTier?.length
-            : b.amazonPriceTier?.length) || 99;
+            ? (b.jumiaPriceTier ?? b.amazonPriceTier)?.length
+            : (b.amazonPriceTier ?? b.jumiaPriceTier)?.length) || 99;
         return aLen - bLen;
       }
       if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
@@ -178,9 +206,10 @@ export function StorefrontClient({
         onSelectPersona={setActivePersona}
         onLaunchAiWithPrompt={handleOpenAiConcierge}
         totalVerifiedCount={initialProducts.length}
+        featuredProducts={initialProducts}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-20 sm:px-6 sm:pb-14 lg:px-8">
         <SmartFilterBar
           activeRegion={activeRegion}
           priceTier={priceTier}
@@ -196,8 +225,30 @@ export function StorefrontClient({
           onResetAll={resetAllFilters}
         />
 
+        {activeCategory !== "all" && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-white px-4 py-2.5 text-xs">
+            <span className="text-ink-muted">
+              Browsing{" "}
+              <strong className="font-semibold text-ink">
+                {CATEGORY_TITLES[activeCategory] ?? activeCategory}
+              </strong>
+            </span>
+            <Link
+              href={`/best/${activeCategory}`}
+              className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-accent hover:underline"
+            >
+              <span>
+                Open Full Best {CATEGORY_TITLES[activeCategory] ?? activeCategory}{" "}
+                Guide
+              </span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+        )}
+
         {filteredProducts.length > 0 ? (
           <section
+            id="verified-picks"
             aria-label="Verified Product Picks"
             className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
@@ -257,7 +308,7 @@ export function StorefrontClient({
         items={compareItems}
         isOpen={isCompareOpen}
         activeRegion={activeRegion}
-        onOpen={() => setIsCompareOpen(true)}
+        onOpen={handleOpenCompare}
         onClose={() => setIsCompareOpen(false)}
         onRemoveItem={(id) =>
           setCompareItems((prev) => prev.filter((item) => item.id !== id))
@@ -286,7 +337,7 @@ export function StorefrontClient({
             .getElementById("category-nav")
             ?.scrollIntoView({ behavior: "smooth" })
         }
-        onOpenCompare={() => setIsCompareOpen(true)}
+        onOpenCompare={handleOpenCompare}
         onOpenAi={() => handleOpenAiConcierge()}
       />
 
