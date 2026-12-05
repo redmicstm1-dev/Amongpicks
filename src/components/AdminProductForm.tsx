@@ -7,8 +7,8 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
-  Trash2,
   Upload,
+  Video,
   X,
 } from "lucide-react";
 
@@ -23,6 +23,7 @@ export interface AdminEditableProduct {
   reviewBody: string;
   imageUrl: string;
   galleryUrls: string[];
+  videoUrl?: string;
   rating: number;
   reviewCount: number;
   amazonPriceTier?: string;
@@ -58,6 +59,9 @@ const BADGE_OPTIONS = [
   "Heavy-Duty Pick",
 ];
 
+const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
+const MAX_VIDEO_BYTES = 30 * 1024 * 1024;
+
 function slugifyTitle(value: string): string {
   return value
     .toLowerCase()
@@ -82,6 +86,51 @@ async function uploadImageFile(file: File): Promise<string> {
   return data.url;
 }
 
+async function uploadVideoViaSignedUrl(file: File): Promise<string> {
+  if (!ALLOWED_VIDEO_TYPES.includes(file.type.toLowerCase())) {
+    throw new Error("Only MP4, WebM, or MOV videos are allowed.");
+  }
+  if (file.size <= 0 || file.size > MAX_VIDEO_BYTES) {
+    throw new Error("Video must be 30 MB or smaller.");
+  }
+
+  // 1. Request short-lived signed upload URL from protected server route
+  const signRes = await fetch("/api/admin/upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      mode: "signed-video",
+      contentType: file.type.toLowerCase(),
+      fileSize: file.size,
+    }),
+  });
+
+  const signData = (await signRes.json()) as {
+    signedUrl?: string;
+    publicUrl?: string;
+    error?: string;
+  };
+
+  if (!signRes.ok || !signData.signedUrl || !signData.publicUrl) {
+    throw new Error(signData.error || "Failed to initialize video upload.");
+  }
+
+  // 2. Upload directly to Supabase Storage (bypasses Vercel's 4.5 MB body limit)
+  const putRes = await fetch(signData.signedUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": file.type.toLowerCase(),
+    },
+    body: file,
+  });
+
+  if (!putRes.ok) {
+    throw new Error("Direct storage upload failed. Verify video format/size.");
+  }
+
+  return signData.publicUrl;
+}
+
 export function AdminProductForm({
   editingProduct,
   saveAction,
@@ -97,9 +146,11 @@ export function AdminProductForm({
     editingProduct?.galleryUrls ?? []
   );
   const [galleryUrlInput, setGalleryUrlInput] = useState("");
+  const [videoUrl, setVideoUrl] = useState(editingProduct?.videoUrl ?? "");
 
   const [isUploadingPrimary, setIsUploadingPrimary] = useState(false);
   const [isUploadingGallery, setIsUploadingGallery] = useState(false);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handleTitleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -165,6 +216,25 @@ export function AdminProductForm({
     }
   };
 
+  const handleVideoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploadError(null);
+    setIsUploadingVideo(true);
+    try {
+      const uploadedVideoUrl = await uploadVideoViaSignedUrl(file);
+      setVideoUrl(uploadedVideoUrl);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : "Failed to upload product video."
+      );
+    } finally {
+      setIsUploadingVideo(false);
+    }
+  };
+
   const handleAddGalleryUrl = () => {
     const trimmed = galleryUrlInput.trim();
     if (!trimmed) return;
@@ -194,6 +264,9 @@ export function AdminProductForm({
       return filtered;
     });
   };
+
+  const isAnyUploadActive =
+    isUploadingPrimary || isUploadingGallery || isUploadingVideo;
 
   return (
     <form action={saveAction} className="mt-6 space-y-6">
@@ -364,12 +437,13 @@ export function AdminProductForm({
         </div>
       </div>
 
-      {/* Row 2: Primary Image (Paste URL OR Upload) + Multi-Image Review Gallery */}
+      {/* Row 2: Primary Image, Multi-Image Gallery & Optional Product Video */}
       <div className="space-y-4 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 sm:p-5">
+        {/* Primary Image */}
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block font-mono text-[11px] font-semibold uppercase text-[#18181B]">
-              Primary Studio Image * (Paste URL or Upload File)
+              Primary Studio Image * (JPG, PNG, WebP, AVIF · Max 4 MB)
             </label>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 font-mono text-[11px] font-semibold text-[#18181B] transition hover:border-[#18181B]">
               {isUploadingPrimary ? (
@@ -417,7 +491,7 @@ export function AdminProductForm({
           </div>
         </div>
 
-        {/* Additional Gallery Images for /reviews/[slug] */}
+        {/* Additional Gallery Images */}
         <div className="border-t border-[#E4E4E7] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -508,6 +582,64 @@ export function AdminProductForm({
               ))}
             </div>
           )}
+        </div>
+
+        {/* Optional Product Video (YouTube URL OR Direct Signed Upload) */}
+        <div className="border-t border-[#E4E4E7] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block font-mono text-[11px] font-semibold uppercase text-[#18181B]">
+                Product Video (Optional · MP4/WebM/MOV Max 30 MB or YouTube)
+              </span>
+              <span className="text-[11px] text-[#71717A]">
+                Leave blank if unavailable. Displayed as a Video tab inside the
+                review gallery.
+              </span>
+            </div>
+
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 font-mono text-[11px] font-semibold text-[#18181B] transition hover:border-[#18181B]">
+              {isUploadingVideo ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
+                  <span>Uploading Video...</span>
+                </>
+              ) : (
+                <>
+                  <Video className="h-3.5 w-3.5 text-[#EA580C]" />
+                  <span>Upload Video</span>
+                </>
+              )}
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                onChange={handleVideoUpload}
+                disabled={isUploadingVideo}
+                className="sr-only"
+              />
+            </label>
+          </div>
+
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              name="video_url"
+              type="url"
+              value={videoUrl}
+              onChange={(e) => setVideoUrl(e.target.value)}
+              placeholder="Optional: paste YouTube / Shorts link or upload MP4/WebM above"
+              className="h-10 flex-1 rounded-xl border border-[#E4E4E7] bg-white px-3 font-mono text-xs focus:border-[#18181B] focus:outline-none"
+            />
+            {videoUrl && (
+              <button
+                type="button"
+                onClick={() => setVideoUrl("")}
+                aria-label="Clear product video"
+                className="inline-flex h-10 items-center gap-1 rounded-xl border border-[#E4E4E7] bg-white px-3 font-mono text-xs text-[#52525B] hover:border-red-300 hover:text-red-700"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -663,7 +795,7 @@ export function AdminProductForm({
         </span>
         <button
           type="submit"
-          disabled={isUploadingPrimary || isUploadingGallery}
+          disabled={isAnyUploadActive}
           className="btn-nigeria px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
         >
           {editingProduct ? "Update Product" : "Publish Product"}
