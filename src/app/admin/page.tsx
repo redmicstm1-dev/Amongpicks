@@ -29,6 +29,8 @@ import {
 } from "@/lib/supabase/server";
 import {
   ADMIN_COOKIE_NAME,
+  ADMIN_SESSION_MAX_AGE_SECONDS,
+  LEGACY_ADMIN_COOKIE_NAME,
   checkRateLimit,
   getConfiguredAdminPassword,
   getHashedClientKey,
@@ -45,6 +47,7 @@ import {
 import type { Product } from "@/types/product";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: "Admin CMS & Telemetry | AmongPicks",
@@ -80,6 +83,26 @@ interface AdminProductRecord extends Product {
   reviewBody: string;
   galleryUrls: string[];
   videoUrl?: string;
+}
+
+async function clearAllAdminSessionCookies() {
+  const cookieStore = await cookies();
+  const isProd = process.env.NODE_ENV === "production";
+  const cookieNames = [ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME];
+  const cookiePaths = ["/", "/admin"];
+
+  for (const name of cookieNames) {
+    for (const path of cookiePaths) {
+      cookieStore.set(name, "", {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: isProd,
+        path,
+        maxAge: 0,
+        expires: new Date(0),
+      });
+    }
+  }
 }
 
 async function requireAdminSession() {
@@ -214,6 +237,7 @@ async function loginAction(formData: FormData) {
   const rateKey = await getHashedClientKey("admin-login");
   const rateCheck = checkRateLimit(rateKey, 6, 10 * 60 * 1000);
   if (!rateCheck.allowed) {
+    await clearAllAdminSessionCookies();
     redirect(
       `/admin?error=${encodeURIComponent(
         `Too many login attempts. Wait ${rateCheck.retryAfterSeconds}s and try again.`
@@ -223,21 +247,24 @@ async function loginAction(formData: FormData) {
 
   const configuredPassword = getConfiguredAdminPassword();
   if (!configuredPassword) {
+    await clearAllAdminSessionCookies();
     redirect("/admin?error=ADMIN_PASSWORD+is+not+configured+in+environment.");
   }
 
   const submitted = String(formData.get("password") ?? "").trim();
   if (!submitted || !safeEqualStrings(submitted, configuredPassword)) {
+    await clearAllAdminSessionCookies();
     redirect("/admin?error=Invalid+admin+password.");
   }
 
+  await clearAllAdminSessionCookies();
   const cookieStore = await cookies();
   cookieStore.set(ADMIN_COOKIE_NAME, signAdminSession(configuredPassword), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
   });
 
   redirect("/admin?notice=Signed+in+to+AmongPicks+CMS.");
@@ -246,14 +273,8 @@ async function loginAction(formData: FormData) {
 async function logoutAction() {
   "use server";
 
-  const cookieStore = await cookies();
-  cookieStore.set(ADMIN_COOKIE_NAME, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 0,
-  });
+  await clearAllAdminSessionCookies();
+  revalidatePath("/admin");
   redirect("/admin?notice=Signed+out.");
 }
 
