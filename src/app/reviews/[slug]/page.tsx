@@ -18,9 +18,18 @@ import {
   getProductBySlug,
   getPublishedProducts,
 } from "@/lib/supabase/server";
+import {
+  sanitizeOptionalVideoUrl,
+  sanitizePublicHttpUrl,
+} from "@/lib/security";
+import {
+  buildBreadcrumbJsonLd,
+  buildProductReviewJsonLd,
+  serializeJsonLd,
+} from "@/lib/seo/jsonld";
 import { Footer } from "@/components/Footer";
 import { ProductImageGallery } from "@/components/ProductImageGallery";
-import type { Product, RegionCode } from "@/types/product";
+import type { RegionCode } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 
@@ -89,23 +98,27 @@ async function detectServerRegion(): Promise<RegionCode> {
 async function fetchReviewExtras(slug: string): Promise<{
   reviewBody: string | null;
   galleryUrls: string[];
+  videoUrl: string | null;
 }> {
   try {
     const supabase = createSupabasePublicClient();
-    if (!supabase) return { reviewBody: null, galleryUrls: [] };
+    if (!supabase) return { reviewBody: null, galleryUrls: [], videoUrl: null };
 
     const { data, error } = await supabase
       .from("products")
-      .select("review_body, gallery_urls")
+      .select("review_body, gallery_urls, video_url")
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
 
-    if (error || !data) return { reviewBody: null, galleryUrls: [] };
+    if (error || !data) {
+      return { reviewBody: null, galleryUrls: [], videoUrl: null };
+    }
 
     const row = data as {
       review_body?: string | null;
       gallery_urls?: unknown;
+      video_url?: string | null;
     };
 
     const reviewBody =
@@ -115,14 +128,15 @@ async function fetchReviewExtras(slug: string): Promise<{
 
     const galleryUrls = Array.isArray(row.gallery_urls)
       ? row.gallery_urls
-          .filter((item): item is string => typeof item === "string")
-          .map((u) => u.trim())
-          .filter((u) => /^https?:\/\//i.test(u))
+          .map((item) => sanitizePublicHttpUrl(item))
+          .filter((u): u is string => Boolean(u))
       : [];
 
-    return { reviewBody, galleryUrls };
+    const videoUrl = sanitizeOptionalVideoUrl(row.video_url);
+
+    return { reviewBody, galleryUrls, videoUrl };
   } catch {
-    return { reviewBody: null, galleryUrls: [] };
+    return { reviewBody: null, galleryUrls: [], videoUrl: null };
   }
 }
 
@@ -159,70 +173,6 @@ export async function generateMetadata({
   };
 }
 
-function buildProductJsonLd(product: Product, allImages: string[]) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.title,
-    image: allImages.length > 0 ? allImages : [product.imageUrl],
-    description: product.editorialSummary,
-    sku: product.jumiaSku ?? product.slug,
-    mpn: product.amazonAsin ?? product.slug,
-    brand: {
-      "@type": "Brand",
-      name: product.brand,
-    },
-    category: formatCategoryName(product.categorySlug),
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: Number(product.rating.toFixed(2)),
-      reviewCount: Math.max(product.reviewCount, 1),
-      bestRating: 5,
-      worstRating: 1,
-    },
-    review: {
-      "@type": "Review",
-      name: `${product.title} Lab Review`,
-      reviewBody: product.editorialSummary,
-      datePublished: product.verifiedAt,
-      dateModified: product.verifiedAt,
-      author: {
-        "@type": "Organization",
-        name: "AmongPicks Editorial Lab",
-      },
-      publisher: {
-        "@type": "Organization",
-        name: "AmongPicks",
-      },
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: Number(product.rating.toFixed(2)),
-        bestRating: 5,
-        worstRating: 1,
-      },
-      positiveNotes: {
-        "@type": "ItemList",
-        itemListElement: product.pros.map((pro, idx) => ({
-          "@type": "ListItem",
-          position: idx + 1,
-          name: pro,
-        })),
-      },
-      negativeNotes:
-        product.cons.length > 0
-          ? {
-              "@type": "ItemList",
-              itemListElement: product.cons.map((con, idx) => ({
-                "@type": "ListItem",
-                position: idx + 1,
-                name: con,
-              })),
-            }
-          : undefined,
-    },
-  };
-}
-
 export default async function ProductReviewPage({ params }: ReviewPageProps) {
   const { slug } = await params;
 
@@ -240,7 +190,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
   const allImages = Array.from(
     new Set(
       [product.imageUrl, ...extras.galleryUrls]
-        .map((u) => u?.trim())
+        .map((u) => sanitizePublicHttpUrl(u))
         .filter((u): u is string => Boolean(u))
     )
   );
@@ -272,7 +222,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
     <a
       href={amazonHref}
       target="_blank"
-      rel="nofollow sponsored noopener"
+      rel="nofollow sponsored noopener noreferrer"
       className={
         region === "GLOBAL"
           ? "btn-international flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold"
@@ -288,7 +238,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
     <a
       href={jumiaHref}
       target="_blank"
-      rel="nofollow sponsored noopener"
+      rel="nofollow sponsored noopener noreferrer"
       className={
         region === "NG"
           ? "btn-nigeria flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold"
@@ -300,17 +250,30 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
     </a>
   ) : null;
 
-  const jsonLd = buildProductJsonLd(product, allImages);
+  const productJsonLd = buildProductReviewJsonLd(product, {
+    images: allImages,
+    videoUrl: extras.videoUrl,
+  });
+
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: categoryName, path: `/best/${product.categorySlug}` },
+    { name: product.title, path: `/reviews/${product.slug}` },
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
-      {/* Google Rich Results JSON-LD */}
+      {/* XSS-Safe Google Rich Results JSON-LD */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
 
-      {/* Clean Editorial Top Header (Matches Navbar Wordmark) */}
+      {/* Clean Editorial Top Header */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
@@ -383,10 +346,11 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
 
         {/* Above-the-Fold Studio Hero Grid */}
         <section className="grid grid-cols-1 gap-8 rounded-2xl border border-[#E4E4E7] bg-white p-5 sm:p-8 lg:grid-cols-12">
-          {/* Interactive Multi-Image Product Gallery */}
+          {/* Interactive Multi-Image + Optional Video Gallery */}
           <div className="lg:col-span-5">
             <ProductImageGallery
               images={allImages}
+              videoUrl={extras.videoUrl}
               title={product.title}
               brand={product.brand}
             />
