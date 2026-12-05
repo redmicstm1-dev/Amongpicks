@@ -1,5 +1,5 @@
 // File: src/app/go/[slug]/route.ts
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
   getProductBySlug,
@@ -30,7 +30,7 @@ function detectDeviceType(userAgent: string | null): DeviceType {
   const ua = userAgent.toLowerCase();
 
   if (
-    /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|headless/i.test(
+    /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegrambot|slackbot|discordbot|twitterbot|linkedinbot|headless/i.test(
       ua
     )
   ) {
@@ -107,15 +107,23 @@ function buildAmazonDestination(product: Product): string {
   const rawUrl = product.amazonUrl?.trim();
   const asin = product.amazonAsin?.trim();
 
-  let targetUrl: URL;
+  let targetUrl: URL | null = null;
 
   if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-    targetUrl = new URL(rawUrl);
-  } else if (asin) {
+    try {
+      targetUrl = new URL(rawUrl);
+    } catch {
+      targetUrl = null;
+    }
+  }
+
+  if (!targetUrl && asin) {
     targetUrl = new URL(
       `https://www.amazon.com/dp/${encodeURIComponent(asin)}`
     );
-  } else {
+  }
+
+  if (!targetUrl) {
     targetUrl = new URL(
       `https://www.amazon.com/s?k=${encodeURIComponent(product.title)}`
     );
@@ -132,7 +140,11 @@ function buildAmazonDestination(product: Product): string {
 function buildJumiaDestination(product: Product): string {
   const rawUrl = product.jumiaUrl?.trim();
   if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-    return rawUrl;
+    try {
+      return new URL(rawUrl).toString();
+    } catch {
+      // Fall through to catalog search URL
+    }
   }
 
   const sku = product.jumiaSku?.trim();
@@ -151,9 +163,14 @@ async function logClickTelemetry(payload: {
 }): Promise<void> {
   try {
     const supabaseAdmin = createSupabaseAdminClient();
-    if (!supabaseAdmin) return;
+    if (!supabaseAdmin) {
+      console.warn(
+        "[Telemetry] Skipped click insert: SUPABASE_SERVICE_ROLE_KEY not configured."
+      );
+      return;
+    }
 
-    const insertTask = supabaseAdmin.from("click_analytics").insert({
+    const { error } = await supabaseAdmin.from("click_analytics").insert({
       product_id: payload.productId,
       product_slug: payload.productSlug,
       store: payload.store,
@@ -163,14 +180,11 @@ async function logClickTelemetry(payload: {
       referrer: payload.referrer,
     });
 
-    // Cap telemetry wait at 800ms so outbound redirects always feel instant
-    const timeoutTask = new Promise<void>((resolve) => {
-      setTimeout(resolve, 800);
-    });
-
-    await Promise.race([insertTask, timeoutTask]);
+    if (error) {
+      console.error("[Telemetry] Supabase click_analytics insert error:", error.message);
+    }
   } catch (err) {
-    console.warn("[Telemetry] Failed to log outbound affiliate click:", err);
+    console.warn("[Telemetry] Unexpected failure logging affiliate click:", err);
   }
 }
 
@@ -179,7 +193,13 @@ export async function GET(
   context: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await context.params;
-  const cleanSlug = slug?.trim();
+
+  let cleanSlug = "";
+  try {
+    cleanSlug = decodeURIComponent(slug ?? "").trim();
+  } catch {
+    cleanSlug = (slug ?? "").trim();
+  }
 
   if (!cleanSlug) {
     return NextResponse.json(
@@ -224,14 +244,17 @@ export async function GET(
   // Only pass product_id when it is a genuine PostgreSQL UUID (seed fallbacks may use string IDs)
   const safeProductId = UUID_REGEX.test(product.id) ? product.id : null;
 
-  await logClickTelemetry({
-    productId: safeProductId,
-    productSlug: product.slug,
-    store,
-    source,
-    userCountry,
-    deviceType,
-    referrer,
+  // Send 302 redirect immediately while guaranteeing telemetry finishes in the background
+  after(async () => {
+    await logClickTelemetry({
+      productId: safeProductId,
+      productSlug: product.slug,
+      store,
+      source,
+      userCountry,
+      deviceType,
+      referrer,
+    });
   });
 
   const destinationUrl =
