@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import {
+  Activity,
   ArrowLeft,
   BarChart3,
   CheckCircle2,
@@ -74,6 +75,13 @@ const CATEGORY_OPTIONS = [
   { slug: "power-stations", label: "Power Stations" },
   { slug: "creator-desk", label: "Creator Desk Gear" },
   { slug: "audio-wearables", label: "Audio & Wearables" },
+];
+
+const BADGE_OPTIONS = [
+  "Editor's Choice",
+  "Best Value",
+  "Trending",
+  "Heavy-Duty Pick",
 ];
 
 // ============================================================================
@@ -163,7 +171,6 @@ function parseSpecsInput(
   if (typeof raw !== "string" || !raw.trim()) return {};
   const trimmed = raw.trim();
 
-  // Support both JSON object input and `key: value` line pairs
   if (trimmed.startsWith("{")) {
     try {
       const parsed = JSON.parse(trimmed) as Record<string, unknown>;
@@ -210,6 +217,7 @@ function formatTimestamp(iso: string): string {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "UTC",
   });
 }
 
@@ -235,7 +243,7 @@ async function loginAction(formData: FormData) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/admin",
-    maxAge: 60 * 60 * 24 * 7, // 7 days
+    maxAge: 60 * 60 * 24 * 7,
   });
 
   redirect("/admin?notice=Signed+in+to+AmongPicks+CMS.");
@@ -247,6 +255,38 @@ async function logoutAction() {
   const cookieStore = await cookies();
   cookieStore.delete(ADMIN_COOKIE_NAME);
   redirect("/admin?notice=Signed+out.");
+}
+
+async function testTelemetryAction() {
+  "use server";
+  await requireAdminSession();
+
+  const supabaseAdmin = createSupabaseAdminClient();
+  if (!supabaseAdmin) {
+    redirect(
+      "/admin?error=Cannot+test+telemetry:+SUPABASE_SERVICE_ROLE_KEY+is+missing."
+    );
+  }
+
+  const { error } = await supabaseAdmin.from("click_analytics").insert({
+    product_id: null,
+    product_slug: "admin-telemetry-self-test",
+    store: "jumia",
+    source: "admin_test",
+    user_country: "NG",
+    device_type: "desktop",
+    referrer: "/admin",
+  });
+
+  if (error) {
+    redirect(
+      `/admin?error=${encodeURIComponent(`Telemetry insert failed: ${error.message}`)}`
+    );
+  }
+
+  redirect(
+    "/admin?notice=Telemetry+self-test+succeeded!+A+test+click+row+was+saved+to+click_analytics."
+  );
 }
 
 async function saveProductAction(formData: FormData) {
@@ -268,7 +308,7 @@ async function saveProductAction(formData: FormData) {
   const brand = String(formData.get("brand") ?? "").trim();
   const categorySlug = String(formData.get("category_slug") ?? "").trim();
   const verdictBadge =
-    String(formData.get("verdict_badge") ?? "").trim() || "Lab Vetted";
+    String(formData.get("verdict_badge") ?? "").trim() || "Editor's Choice";
   const taglineInput = String(formData.get("tagline") ?? "").trim();
   const editorialSummary = String(
     formData.get("editorial_summary") ?? ""
@@ -376,6 +416,9 @@ async function saveProductAction(formData: FormData) {
 
   revalidatePath("/");
   revalidatePath(`/reviews/${slug}`);
+  if (originalSlug && originalSlug !== slug) {
+    revalidatePath(`/reviews/${originalSlug}`);
+  }
   revalidatePath(`/best/${categorySlug}`);
 
   redirect(
@@ -453,6 +496,7 @@ async function deleteProductAction(formData: FormData) {
   }
 
   const slug = String(formData.get("slug") ?? "").trim();
+  const categorySlug = String(formData.get("category_slug") ?? "").trim();
   if (!slug) {
     redirect("/admin?error=Missing+product+slug.");
   }
@@ -468,12 +512,13 @@ async function deleteProductAction(formData: FormData) {
 
   revalidatePath("/");
   revalidatePath(`/reviews/${slug}`);
+  if (categorySlug) revalidatePath(`/best/${categorySlug}`);
 
   redirect(`/admin?notice=${encodeURIComponent(`Deleted "${slug}".`)}`);
 }
 
 // ============================================================================
-// DATA FETCHERS (Admin Service-Role Queries)
+// DATA FETCHERS (Admin Service-Role Queries with Full Error Reporting)
 // ============================================================================
 async function loadAdminDashboardData() {
   const supabaseAdmin = createSupabaseAdminClient();
@@ -481,6 +526,9 @@ async function loadAdminDashboardData() {
     return {
       products: [] as AdminProductRecord[],
       clicks: [] as ClickRow[],
+      totalClickCount: 0,
+      productsError: "SUPABASE_SERVICE_ROLE_KEY is not configured.",
+      clicksError: "SUPABASE_SERVICE_ROLE_KEY is not configured.",
     };
   }
 
@@ -492,10 +540,17 @@ async function loadAdminDashboardData() {
       .order("updated_at", { ascending: false }),
     supabaseAdmin
       .from("click_analytics")
-      .select("*")
+      .select("*", { count: "exact" })
       .order("clicked_at", { ascending: false })
-      .limit(500),
+      .limit(1000),
   ]);
+
+  if (productsRes.error) {
+    console.error("[Admin] products query error:", productsRes.error.message);
+  }
+  if (clicksRes.error) {
+    console.error("[Admin] click_analytics query error:", clicksRes.error.message);
+  }
 
   const rawProducts = (productsRes.data ?? []) as Array<
     ProductRow & { tagline?: string | null; review_body?: string | null }
@@ -510,7 +565,13 @@ async function loadAdminDashboardData() {
 
   const clicks = (clicksRes.data ?? []) as ClickRow[];
 
-  return { products, clicks };
+  return {
+    products,
+    clicks,
+    totalClickCount: clicksRes.count ?? clicks.length,
+    productsError: productsRes.error?.message ?? null,
+    clicksError: clicksRes.error?.message ?? null,
+  };
 }
 
 // ============================================================================
@@ -523,6 +584,10 @@ export default async function AdminDashboardPage({
   const configuredPassword = getConfiguredAdminPassword();
   const isAuthed = await isAdminAuthenticated();
   const hasServiceRole = isSupabaseAdminConfigured();
+  const hasAmazonTag = Boolean(
+    process.env.AMAZON_ASSOCIATE_TAG?.trim() &&
+      !process.env.AMAZON_ASSOCIATE_TAG.includes("your-")
+  );
 
   // Unauthenticated View -> Clean Editorial Sign-In Screen
   if (!isAuthed) {
@@ -530,17 +595,15 @@ export default async function AdminDashboardPage({
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 text-[#18181B]">
         <div className="w-full max-w-md rounded-2xl border border-[#E4E4E7] bg-white p-7">
           <div className="flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#18181B] font-mono text-xs font-bold text-white">
-                AP
-              </span>
-              <span className="font-display text-base font-bold tracking-tight">
-                AmongPicks Admin
-              </span>
+            <Link
+              href="/"
+              className="font-display text-lg font-extrabold tracking-tight text-[#18181B]"
+            >
+              Among<span className="text-[#EA580C]">Picks</span>
             </Link>
             <span className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
               <Lock className="h-3 w-3" />
-              Protected
+              Admin
             </span>
           </div>
 
@@ -620,18 +683,20 @@ export default async function AdminDashboardPage({
   }
 
   // Authenticated View -> Load Live Products + Click Telemetry
-  const { products, clicks } = await loadAdminDashboardData();
+  const { products, clicks, totalClickCount, productsError, clicksError } =
+    await loadAdminDashboardData();
+
   const editingProduct = params.edit
     ? products.find((p) => p.slug === params.edit) ?? null
     : null;
 
   // Compute Telemetry Aggregations
-  const totalClicks = clicks.length;
+  const sampledClicks = clicks.length;
   const amazonClicks = clicks.filter((c) => c.store === "amazon").length;
   const jumiaClicks = clicks.filter((c) => c.store === "jumia").length;
   const amazonPct =
-    totalClicks > 0 ? Math.round((amazonClicks / totalClicks) * 100) : 0;
-  const jumiaPct = totalClicks > 0 ? 100 - amazonPct : 0;
+    sampledClicks > 0 ? Math.round((amazonClicks / sampledClicks) * 100) : 0;
+  const jumiaPct = sampledClicks > 0 ? 100 - amazonPct : 0;
 
   const last24hThreshold = Date.now() - 24 * 60 * 60 * 1000;
   const clicksLast24h = clicks.filter(
@@ -666,6 +731,12 @@ export default async function AdminDashboardPage({
     existingStat.total += 1;
     if (click.store === "amazon") existingStat.amazon += 1;
     else existingStat.jumia += 1;
+    if (
+      new Date(click.clicked_at).getTime() >
+      new Date(existingStat.latest).getTime()
+    ) {
+      existingStat.latest = click.clicked_at;
+    }
     productClickStats.set(click.product_slug, existingStat);
   }
 
@@ -687,25 +758,52 @@ export default async function AdminDashboardPage({
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#18181B] font-mono text-xs font-bold text-white">
-                AP
-              </span>
-              <span className="font-display text-base font-bold tracking-tight">
-                AmongPicks CMS
+            <Link
+              href="/"
+              className="font-display text-lg font-extrabold tracking-tight text-[#18181B]"
+            >
+              Among<span className="text-[#EA580C]">Picks</span>
+              <span className="ml-1.5 font-mono text-xs font-semibold text-[#71717A]">
+                CMS
               </span>
             </Link>
-            <span className="hidden rounded border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 font-mono text-[10px] font-medium text-[#15803D] sm:inline-block">
-              Service-Role Connected
+
+            <span
+              className={`hidden rounded border px-2 py-0.5 font-mono text-[10px] font-medium sm:inline-block ${
+                hasServiceRole && !clicksError
+                  ? "border-[#15803D]/30 bg-[#15803D]/10 text-[#15803D]"
+                  : "border-amber-300 bg-amber-50 text-amber-800"
+              }`}
+            >
+              {hasServiceRole && !clicksError
+                ? "Telemetry Connected"
+                : "Check Service Key"}
+            </span>
+
+            <span
+              className={`hidden rounded border px-2 py-0.5 font-mono text-[10px] font-medium md:inline-block ${
+                hasAmazonTag
+                  ? "border-[#E4E4E7] bg-[#F4F4F5] text-[#18181B]"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+              }`}
+            >
+              {hasAmazonTag ? "Amazon Tag Active" : "Amazon Tag Unset"}
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B]"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span className="hidden sm:inline">Refresh</span>
+            </Link>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#F4F4F5]"
             >
-              <span>View Storefront</span>
+              <span>Storefront</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
             <form action={logoutAction}>
@@ -714,7 +812,7 @@ export default async function AdminDashboardPage({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B]"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span>Sign Out</span>
+                <span className="hidden sm:inline">Sign Out</span>
               </button>
             </form>
           </div>
@@ -722,7 +820,7 @@ export default async function AdminDashboardPage({
       </header>
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
-        {/* Status Banners */}
+        {/* Diagnostic & Feedback Banners */}
         {!hasServiceRole && (
           <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -731,10 +829,37 @@ export default async function AdminDashboardPage({
                 SUPABASE_SERVICE_ROLE_KEY is missing
               </p>
               <p className="mt-0.5">
-                Add your Supabase Service-Role key to{" "}
-                <code className="font-mono">.env.local</code> and Vercel env
-                vars to read <code className="font-mono">click_analytics</code>{" "}
-                and mutate catalog rows.
+                Add your Supabase{" "}
+                <code className="font-mono font-semibold">service_role</code>{" "}
+                (or <code className="font-mono">sb_secret_...</code>) key to{" "}
+                <code className="font-mono">.env.local</code> and Vercel
+                Environment Variables, then redeploy.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {(clicksError || productsError) && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+            <div className="space-y-1">
+              <p className="font-semibold">Supabase Query Diagnostic Error</p>
+              {clicksError && (
+                <p className="font-mono text-[11px]">
+                  click_analytics: {clicksError}
+                </p>
+              )}
+              {productsError && (
+                <p className="font-mono text-[11px]">
+                  products: {productsError}
+                </p>
+              )}
+              <p className="text-red-700">
+                Tip: If using the new <code>sb_secret_...</code> key and seeing{" "}
+                <code>api_key_not_valid</code>, try pasting the{" "}
+                <strong>Legacy service_role JWT</strong> from Supabase Dashboard
+                → Settings → API Keys into{" "}
+                <code>SUPABASE_SERVICE_ROLE_KEY</code>.
               </p>
             </div>
           </div>
@@ -755,23 +880,37 @@ export default async function AdminDashboardPage({
 
         {/* 1. Outbound Click Telemetry Overview */}
         <section aria-label="Click Analytics Overview">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="font-display text-xl font-bold text-[#18181B]">
                 Outbound Affiliate Telemetry
               </h1>
               <p className="text-xs text-[#71717A]">
                 Real-time click attribution captured via{" "}
-                <code className="font-mono">/go/[slug]</code> (last 500 events)
+                <code className="font-mono">/go/[slug]</code> (latest{" "}
+                {sampledClicks.toLocaleString()} events)
               </p>
             </div>
-            <Link
-              href="#product-form"
-              className="btn-international inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Product</span>
-            </Link>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <form action={testTelemetryAction}>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 font-mono text-xs font-medium text-[#18181B] transition hover:border-[#18181B]"
+                >
+                  <Activity className="h-3.5 w-3.5 text-[#15803D]" />
+                  <span>Run Telemetry Test</span>
+                </button>
+              </form>
+
+              <Link
+                href="#product-form"
+                className="btn-international inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Product</span>
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -783,7 +922,7 @@ export default async function AdminDashboardPage({
                 <MousePointerClick className="h-4 w-4 text-[#EA580C]" />
               </div>
               <p className="mt-2 font-mono text-2xl font-bold text-[#18181B]">
-                {totalClicks.toLocaleString()}
+                {totalClickCount.toLocaleString()}
               </p>
               <p className="mt-1 font-mono text-[11px] text-[#15803D]">
                 {clicksLast24h} in last 24 hours
@@ -868,7 +1007,8 @@ export default async function AdminDashboardPage({
                 {deviceCounts.size > 0 && (
                   <p className="pt-1 font-mono text-[10px] text-[#71717A]">
                     Mobile: {deviceCounts.get("mobile") ?? 0} · Desktop:{" "}
-                    {deviceCounts.get("desktop") ?? 0}
+                    {deviceCounts.get("desktop") ?? 0} · Bot:{" "}
+                    {deviceCounts.get("bot") ?? 0}
                   </p>
                 )}
               </div>
@@ -888,17 +1028,18 @@ export default async function AdminDashboardPage({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
                   <tr>
-                    <th className="px-5 py-2.5">Product Slug</th>
+                    <th className="px-4 py-2.5">Product Slug</th>
                     <th className="px-3 py-2.5">Total</th>
                     <th className="px-3 py-2.5">Amazon</th>
-                    <th className="px-5 py-2.5">Jumia</th>
+                    <th className="px-3 py-2.5">Jumia</th>
+                    <th className="px-4 py-2.5 text-right">Last (UTC)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E4E4E7] font-mono">
                   {leaderboard.length > 0 ? (
                     leaderboard.map(([slug, stat]) => (
                       <tr key={slug} className="hover:bg-[#FAFAFA]">
-                        <td className="px-5 py-2.5 font-medium text-[#18181B]">
+                        <td className="max-w-[160px] truncate px-4 py-2.5 font-medium text-[#18181B]">
                           {slug}
                         </td>
                         <td className="px-3 py-2.5 font-bold text-[#18181B]">
@@ -907,18 +1048,22 @@ export default async function AdminDashboardPage({
                         <td className="px-3 py-2.5 text-[#EA580C]">
                           {stat.amazon}
                         </td>
-                        <td className="px-5 py-2.5 text-[#0F172A]">
+                        <td className="px-3 py-2.5 text-[#0F172A]">
                           {stat.jumia}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right text-[11px] text-[#71717A]">
+                          {formatTimestamp(stat.latest)}
                         </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-5 py-6 text-center text-[#71717A]"
                       >
-                        No outbound clicks recorded yet.
+                        No outbound clicks recorded yet. Use &ldquo;Run
+                        Telemetry Test&rdquo; above or click a storefront CTA.
                       </td>
                     </tr>
                   )}
@@ -937,7 +1082,7 @@ export default async function AdminDashboardPage({
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
                   <tr>
-                    <th className="px-4 py-2.5">Time</th>
+                    <th className="px-4 py-2.5">UTC Time</th>
                     <th className="px-3 py-2.5">Slug</th>
                     <th className="px-3 py-2.5">Store</th>
                     <th className="px-3 py-2.5">Src</th>
@@ -946,7 +1091,7 @@ export default async function AdminDashboardPage({
                 </thead>
                 <tbody className="divide-y divide-[#E4E4E7] font-mono text-[11px]">
                   {clicks.length > 0 ? (
-                    clicks.slice(0, 10).map((click) => (
+                    clicks.slice(0, 12).map((click) => (
                       <tr key={click.id} className="hover:bg-[#FAFAFA]">
                         <td className="whitespace-nowrap px-4 py-2 text-[#71717A]">
                           {formatTimestamp(click.clicked_at)}
@@ -1013,7 +1158,7 @@ export default async function AdminDashboardPage({
                   <th className="px-3 py-3">Tiers</th>
                   <th className="px-3 py-3">Rating</th>
                   <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3">Verified</th>
+                  <th className="px-3 py-3">Verified (UTC)</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1192,6 +1337,11 @@ export default async function AdminDashboardPage({
                     name="slug"
                     value={editingProduct.slug}
                   />
+                  <input
+                    type="hidden"
+                    name="category_slug"
+                    value={editingProduct.categorySlug}
+                  />
                   <button
                     type="submit"
                     className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 font-mono text-xs font-medium text-red-700 hover:bg-red-100"
@@ -1224,7 +1374,7 @@ export default async function AdminDashboardPage({
                   name="name"
                   required
                   defaultValue={editingProduct?.title ?? ""}
-                  placeholder="Anker Prime 27,650mAh 250W"
+                  placeholder="Anker Prime 20,000mAh (200W)"
                   className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1237,7 +1387,7 @@ export default async function AdminDashboardPage({
                   name="slug"
                   required
                   defaultValue={editingProduct?.slug ?? ""}
-                  placeholder="anker-prime-27650-250w"
+                  placeholder="anker-prime-20000mah-200w-power-bank"
                   className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1277,12 +1427,19 @@ export default async function AdminDashboardPage({
                 <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
                   Verdict Badge
                 </label>
-                <input
+                <select
                   name="verdict_badge"
-                  defaultValue={editingProduct?.verdictBadge ?? "Editor's Choice"}
-                  placeholder="Editor's Choice / Best Value Nigeria"
+                  defaultValue={
+                    editingProduct?.verdictBadge ?? "Editor's Choice"
+                  }
                   className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
-                />
+                >
+                  {BADGE_OPTIONS.map((badge) => (
+                    <option key={badge} value={badge}>
+                      {badge}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -1294,7 +1451,7 @@ export default async function AdminDashboardPage({
                   type="url"
                   required
                   defaultValue={editingProduct?.imageUrl ?? ""}
-                  placeholder="https://m.media-amazon.com/images/..."
+                  placeholder="https://ng.jumia.is/unsafe/fit-in/500x500/..."
                   className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1356,7 +1513,7 @@ export default async function AdminDashboardPage({
                 <input
                   name="amazon_asin"
                   defaultValue={editingProduct?.amazonAsin ?? ""}
-                  placeholder="B09VPHVT2Z"
+                  placeholder="B0BYN8WS9C"
                   className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1372,7 +1529,7 @@ export default async function AdminDashboardPage({
                   type="url"
                   required
                   defaultValue={editingProduct?.amazonUrl ?? ""}
-                  placeholder="https://www.amazon.com/dp/B09VPHVT2Z"
+                  placeholder="https://www.amazon.com/dp/B0BYN8WS9C"
                   className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1432,7 +1589,7 @@ export default async function AdminDashboardPage({
                   defaultValue={
                     editingProduct
                       ? formatSpecsForTextarea(editingProduct.specs)
-                      : "capacity: 24,000mAh\nmax_output: 140W USB-C PD\nports: 2x USB-C, 1x USB-A\nweight: 630g"
+                      : "capacity: 20,000mAh / 72Wh\noutput: 200W Max (100W/port)\nports: 2x USB-C, 1x USB-A\nweight: 540g\nruntimeEstimate: MacBook: 1.2x · iPhone: 4.1x"
                   }
                   className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
@@ -1446,7 +1603,7 @@ export default async function AdminDashboardPage({
                   name="pros"
                   rows={4}
                   defaultValue={editingProduct?.pros.join("\n") ?? ""}
-                  placeholder="Sustains 140W laptop output&#10;Airline carry-on safe&#10;Live OLED wattage screen"
+                  placeholder="Sustains 100W laptop output&#10;Airline carry-on safe&#10;Live OLED wattage screen"
                   className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1474,9 +1631,9 @@ export default async function AdminDashboardPage({
                   name="persona_tags"
                   defaultValue={
                     editingProduct?.personas.join(", ") ??
-                    "remote-worker, blackout-backup"
+                    "laptop-power, home-backup, travel-edc"
                   }
-                  placeholder="remote-worker, blackout-backup, content-creator, traveler, commuter"
+                  placeholder="under-100, creator-desk, home-backup, laptop-power, travel-edc"
                   className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1522,4 +1679,3 @@ export default async function AdminDashboardPage({
     </div>
   );
 }
-
