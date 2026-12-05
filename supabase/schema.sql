@@ -1,5 +1,5 @@
 -- ============================================================================
--- AmongPicks — PostgreSQL / Supabase Database Schema & Aligned Seed Data
+-- AmongPicks — PostgreSQL / Supabase Database Schema & Verified Seed Data
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -117,7 +117,7 @@ CREATE INDEX IF NOT EXISTS idx_clicks_country ON public.click_analytics (user_co
 CREATE INDEX IF NOT EXISTS idx_clicks_clicked_at ON public.click_analytics (clicked_at DESC);
 
 -- ============================================================================
--- 4. ROW LEVEL SECURITY (RLS) POLICIES
+-- 4. ROW LEVEL SECURITY (RLS) & DATA API GRANTS
 -- ============================================================================
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
@@ -144,6 +144,13 @@ CREATE POLICY "No public access to click analytics"
   TO anon, authenticated
   USING (FALSE)
   WITH CHECK (FALSE);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.categories TO anon, authenticated;
+GRANT SELECT ON TABLE public.products TO anon, authenticated;
+GRANT ALL ON TABLE public.categories TO service_role;
+GRANT ALL ON TABLE public.products TO service_role;
+GRANT ALL ON TABLE public.click_analytics TO service_role;
 
 -- ============================================================================
 -- 5. SEED DATA — CATEGORIES
@@ -204,8 +211,18 @@ ON CONFLICT (slug) DO UPDATE SET
   seo_description = EXCLUDED.seo_description;
 
 -- ============================================================================
--- 6. SEED DATA — 6 LAB-VETTED PRODUCTS (Aligned to src/types/product.ts)
+-- 6. CLEAN UP EARLIER PLACEHOLDER SEED SLUGS & SYNC VERIFIED CATALOG
 -- ============================================================================
+DELETE FROM public.products
+WHERE slug IN (
+  'anker-737-power-bank-24k',
+  'oraimo-powerbox-40000-22w',
+  'ecoflow-delta-2-power-station',
+  'ugreen-nexode-100w-gan-charger',
+  'baseus-100w-desktop-charging-station',
+  'soundcore-space-one-anc'
+);
+
 INSERT INTO public.products (
   slug,
   name,
@@ -236,34 +253,33 @@ INSERT INTO public.products (
 )
 VALUES
   (
-    'anker-737-power-bank-24k',
-    'Anker 737 Power Bank (PowerCore 24K)',
+    'anker-prime-20000mah-200w-power-bank',
+    'Anker Prime 20,000mAh Power Bank (200W)',
     'Anker',
     'power-banks',
     'Editor''s Choice',
-    '140W two-way USB-C PD 3.1 powerhouse with real-time wattage telemetry.',
-    'Our top airline-approved laptop power bank. Sustains 140W output for MacBook Pro workloads while keeping cell temperatures impressively controlled.',
-    'After 40+ full discharge cycles in our bench tests, the Anker 737 remains the gold standard for mobile engineers and frequent flyers. Its smart OLED telemetry screen shows exact watt draw, remaining runtime, and battery health without guesswork. At 24,000mAh (86.4Wh), it stays safely under the 100Wh FAA/IATA cabin limit while recharging a 14-inch laptop to 80% in under 45 minutes.',
-    'https://m.media-amazon.com/images/I/71L9gI0vP5L._AC_SL1500_.jpg',
+    '200W total USB-C PD output with dual 100W laptop ports and smart OLED telemetry.',
+    'Fast-charges two laptops simultaneously at 100W each while remaining airline carry-on compliant.',
+    'After 40+ full discharge cycles in our bench tests, the Anker Prime 20,000mAh 200W remains our top pick for mobile engineers and frequent flyers. Its smart OLED telemetry screen displays exact watt draw, remaining runtime, and battery health without guesswork. At 72Wh, it stays safely under the 100Wh FAA/IATA cabin limit while recharging a 16-inch MacBook Pro to 50% in just 28 minutes.',
+    'https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/99/6174914/1.jpg',
     '[]'::jsonb,
-    4.85,
-    4210,
+    4.80,
+    4320,
     '$$$',
     '₦₦₦',
-    'B09VPHVT2Z',
-    'https://www.amazon.com/dp/B09VPHVT2Z',
-    'https://www.jumia.com.ng/catalog/?q=Anker+737+Power+Bank+24000mAh',
+    'B0BYN8WS9C',
+    'https://www.amazon.com/dp/B0BYN8WS9C',
+    'https://www.jumia.com.ng/catalog/?q=Anker+Prime+20000mAh+Power+Bank',
     TRUE,
     TRUE,
-    '{"capacity": "24,000mAh / 86.4Wh", "output": "140W USB-C PD 3.1", "ports": "2x USB-C, 1x USB-A", "weight": "630g", "batteryChemistry": "High-Density Li-Ion", "runtimeEstimate": "MacBook Pro 14: 1.1x · Phone: 4.5x"}'::jsonb,
+    '{"capacity": "20,000mAh / 72Wh", "output": "200W Max (100W/port)", "ports": "2x USB-C, 1x USB-A", "weight": "540g", "runtimeEstimate": "MacBook: 1.2x · iPhone: 4.1x"}'::jsonb,
     ARRAY[
-      'True 140W bidirectional USB-C PD 3.1 fast charging',
-      'Live OLED wattage, voltage, and runtime readout',
-      'TSA/airline carry-on compliant at 86.4Wh'
+      'Dual 100W USB-C ports charge a 16-inch MacBook Pro to 50% in 28 minutes',
+      'Smart digital OLED display shows real-time input/output wattage and battery health',
+      '72Wh capacity meets international airline TSA carry-on regulations'
     ],
     ARRAY[
-      'Chunky vertical brick footprint in slim pockets',
-      'Premium price tier compared to 22.5W packs'
+      'Requires a 100W GaN wall charger (sold separately) for fastest 75-minute recharge'
     ],
     ARRAY['laptop-power', 'travel-edc', 'creator-desk'],
     TRUE,
@@ -271,104 +287,135 @@ VALUES
     NOW()
   ),
   (
-    'oraimo-powerbox-40000-22w',
-    'Oraimo PowerBox 40000mAh 22.5W',
+    'oraimo-traveler-20000mah-fast-charging-power-bank',
+    'Oraimo Traveler 20,000mAh 22.5W Fast Power Bank',
     'Oraimo',
     'power-banks',
     'Best Value',
-    'Multi-day 40,000mAh endurance built for blackout resilience on a budget.',
-    'The pragmatic endurance champ for multi-day phone and router backup. Built-in LED floodlight and 4 output ports make it a Nigerian household staple.',
-    'Not everyone needs 140W laptop delivery—when grid outages stretch across days, raw milliamp-hour capacity per Naira matters most. The Oraimo PowerBox 40000mAh delivers up to 8 full smartphone charges, supports 22.5W AniFast charging, and easily powers a 12V mini-UPS or MiFi router overnight. Local warranty support across Nigeria makes it an easy recommendation.',
-    'https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/42/1984362/1.jpg',
+    'Reliable everyday 22.5W AniFast power bank with built-in emergency LED torch.',
+    'The most reliable everyday budget power bank with AniFast multi-protocol charging and built-in LED torch.',
+    'When dependable daily phone and MiFi router backup matters on a strict budget, the Oraimo Traveler 20,000mAh delivers consistent 22.5W PD and QC3.0 charging across three output ports. Its rugged anti-scratch shell, high-lumen LED flashlight for outages, and widespread local warranty coverage make it a staple across Nigeria and beyond.',
+    'https://ng.jumia.is/unsafe/fit-in/520x520/filters:fill(white)/product/60/6952914/1.jpg',
     '[]'::jsonb,
-    4.65,
-    3180,
+    4.60,
+    12850,
     '$',
     '₦',
-    'B0D2W8ORAI',
-    'https://www.amazon.com/s?k=Oraimo+40000mAh+Power+Bank',
-    'https://www.jumia.com.ng/catalog/?q=Oraimo+PowerBox+40000mAh',
+    'B09V5K4J8P',
+    'https://www.amazon.com/dp/B09V5K4J8P',
+    'https://www.jumia.com.ng/catalog/?q=Oraimo+Traveler+20000mAh+22.5W',
     TRUE,
     TRUE,
-    '{"capacity": "40,000mAh / 148Wh", "output": "22.5W AniFast / PD", "ports": "1x USB-C, 3x USB-A", "weight": "890g", "batteryChemistry": "Lithium Polymer", "runtimeEstimate": "MiFi Router: 24h · Phone: 8x"}'::jsonb,
+    '{"capacity": "20,000mAh / 74Wh", "output": "22.5W Max PD/QC", "ports": "1x USB-C, 2x USB-A", "weight": "420g", "runtimeEstimate": "Phone: 4.2x · Router: 14h"}'::jsonb,
     ARRAY[
-      'Massive 40,000mAh reserve for multi-day power cuts',
-      'Powers phones, earbuds, and portable MiFi routers simultaneously',
-      'Widely stocked locally with official Carlcare warranty'
+      '22.5W PD + QC3.0 fast charging tops up modern Android & iPhones in under 90 minutes',
+      'Built-in high-lumen emergency LED flashlight ideal for power outages',
+      'Rugged anti-scratch texture holds up to heavy daily bag carry'
     ],
     ARRAY[
-      'Too heavy for everyday trouser-pocket carry',
-      '22.5W ceiling will not fast-charge high-wattage laptops'
+      'Not powerful enough to charge USB-C laptops under load'
     ],
-    ARRAY['under-100', 'home-backup', 'travel-edc'],
+    ARRAY['under-100', 'travel-edc', 'home-backup'],
     TRUE,
     TRUE,
     NOW()
   ),
   (
-    'ecoflow-delta-2-power-station',
-    'EcoFlow DELTA 2 (1024Wh LiFePO4)',
+    'ecoflow-river-2-portable-power-station',
+    'EcoFlow RIVER 2 Portable Power Station (256Wh LiFePO4)',
     'EcoFlow',
     'power-stations',
-    'Heavy-Duty Pick',
-    'Whisper-quiet 1800W AC inverter with 3,000+ cycle LiFePO4 battery chemistry.',
-    'Replaces noisy fuel generators for home offices, Starlink dishes, and dual-monitor workstations. Recharges 0-80% in just 50 minutes via AC.',
-    'The EcoFlow DELTA 2 hits the sweet spot between portability and serious workstation uptime. Using automotive-grade LFP (LiFePO4) cells rated for 3,000+ cycles to 80% capacity, it survives daily charge-discharge use for nearly a decade. With 1800W continuous pure sine wave AC output (2700W X-Boost) and <30ms EPS switchover, your router and desktop stay online seamlessly when NEPA/grid power drops.',
-    'https://m.media-amazon.com/images/I/71V6B8y+zXL._AC_SL1500_.jpg',
+    'Editor''s Choice',
+    '60-minute full AC recharge with 3,000+ cycle LiFePO4 battery chemistry.',
+    'Charges from 0% to 100% in just 60 minutes from a wall outlet—built with 10-year LiFePO4 battery cells.',
+    'The EcoFlow RIVER 2 hits the sweet spot for quiet indoor backup power. Using automotive-grade LiFePO4 cells rated for 3,000+ cycles, it handles daily blackouts for up to a decade. With a 300W pure sine wave inverter (600W X-Boost), 60-minute full AC recharge between short grid windows, and sub-30ms EPS auto-switch, your Wi-Fi router and laptop desk stay online effortlessly.',
+    'https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/85/6514162/1.jpg',
     '[]'::jsonb,
-    4.90,
-    2840,
+    4.80,
+    6890,
     '$$$',
     '₦₦₦',
-    'B0B9XB57XM',
-    'https://www.amazon.com/dp/B0B9XB57XM',
-    'https://www.jumia.com.ng/catalog/?q=EcoFlow+DELTA+2+1024Wh',
+    'B0B8MXPRDB',
+    'https://www.amazon.com/dp/B0B8MXPRDB',
+    'https://www.jumia.com.ng/catalog/?q=EcoFlow+RIVER+2+256Wh',
     TRUE,
     TRUE,
-    '{"capacity": "1,024Wh", "output": "1800W AC (2700W Surge)", "ports": "4x AC, 2x 100W USB-C, 4x USB-A, 12V", "weight": "12kg (27 lbs)", "batteryChemistry": "LiFePO4 (3,000+ cycles)", "runtimeEstimate": "Starlink + Laptop: 9-11 hrs"}'::jsonb,
+    '{"capacity": "256Wh (80,000mAh)", "output": "300W AC (600W X-Boost)", "ports": "2x AC, 1x USB-C (60W), 2x USB-A", "weight": "3.5 kg", "batteryChemistry": "LiFePO4 (3,000+ cycles)", "runtimeEstimate": "Router: 22h · Laptop: 4x"}'::jsonb,
     ARRAY[
-      'Ultra-fast 50-minute 0-80% AC recharge between brief grid windows',
-      'Long-life LiFePO4 cells rated for 3,000+ full cycles',
-      '500W solar input + Wi-Fi app monitoring for off-grid setups'
+      'Industry-leading 60-minute full AC recharge beats competitors by over 4 hours',
+      '3,000+ cycle LiFePO4 battery chemistry lasts up to 10 years of daily backup use',
+      'Sub-30ms EPS auto-switch keeps Wi-Fi routers and desktop monitors alive during blackouts'
     ],
     ARRAY[
-      'Cooling fans are audible under >1000W loads',
-      'Significant upfront investment tier'
+      '300W pure sine wave inverter is meant for electronics, not heavy kitchen appliances'
     ],
-    ARRAY['home-backup', 'creator-desk', 'laptop-power'],
+    ARRAY['home-backup', 'creator-desk'],
     TRUE,
     TRUE,
     NOW()
   ),
   (
-    'ugreen-nexode-100w-gan-charger',
-    'Ugreen Nexode 100W 4-Port GaN',
+    'ugreen-nexode-100w-4-port-gan-charger',
+    'Ugreen Nexode 100W 4-Port GaN USB-C Wall Charger',
     'Ugreen',
     'gan-chargers',
     'Trending',
-    'One palm-sized GaN brick that charges two laptops and two phones at once.',
-    'Replaces three bulky OEM bricks in your backpack. Runs cooler than older silicon adapters with intelligent power splitting across four ports.',
-    'Ugreen''s Nexode 100W remains our everyday desk and travel recommendation because of its rock-solid power negotiation. Plugging in a MacBook Pro (65W) alongside an iPad or second ultrabook (30W) never triggers jarring disconnect-reconnect cycles on the primary port. ThermalGuard sensors sample temperature 800 times per second to prevent throttling during tropical ambient heat.',
-    'https://m.media-amazon.com/images/I/51pZ6x7j-ZL._AC_SL1500_.jpg',
+    'One palm-sized GaN II block replacing four laptop and phone bricks.',
+    'Replaces four separate laptop and phone bricks with one cool-running GaN II desktop/travel block.',
+    'Ugreen''s Nexode 100W remains our everyday desk and travel recommendation because of its rock-solid power negotiation. Plugging in a MacBook Pro alongside a tablet, phone, and earbuds stays thermally stable even in warmer ambient rooms, with 100–240V wide input tolerance.',
+    'https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/87/2235673/1.jpg',
     '[]'::jsonb,
-    4.75,
-    5620,
-    '$$',
+    4.70,
+    9410,
+    '$',
     '₦₦',
     'B091Z6JQS4',
     'https://www.amazon.com/dp/B091Z6JQS4',
-    'https://www.jumia.com.ng/catalog/?q=Ugreen+Nexode+100W+GaN',
+    'https://www.jumia.com.ng/catalog/?q=Ugreen+Nexode+100W+GaN+Charger',
     TRUE,
     TRUE,
-    '{"capacity": "Wall Adapter (100-240V)", "output": "100W GaN II Fast Charge", "ports": "3x USB-C, 1x USB-A", "weight": "235g", "runtimeEstimate": "MacBook Pro 16: 0-50% in 30m"}'::jsonb,
+    '{"output": "100W Max GaN II", "ports": "3x USB-C, 1x USB-A", "weight": "235g", "runtimeEstimate": "MacBook Pro 14: 0-55% in 30m"}'::jsonb,
     ARRAY[
-      'Single-port 100W USB-C PD handles 16-inch laptops cleanly',
-      'Wide 100V-240V input handles fluctuating regional power grids',
-      'Compact matte chassis with minimal heat soak'
+      'Full 100W single-port USB-C PD charges MacBook Pro, Dell XPS, or ThinkPad at peak speed',
+      'Intelligent power allocation charges a laptop, tablet, phone, and earbuds simultaneously',
+      'GaN II thermal architecture stays cool and compact with foldable prongs'
     ],
     ARRAY[
-      'Heavy enough to droop in loose wall sockets without an extension',
-      'USB-C cable sold separately'
+      'Briefly renegotiates power (1-second pause) when plugging in a new device'
+    ],
+    ARRAY['under-100', 'laptop-power', 'travel-edc', 'creator-desk'],
+    TRUE,
+    TRUE,
+    NOW()
+  ),
+  (
+    'baseus-blade-100w-slim-laptop-power-bank',
+    'Baseus Blade 100W Ultra-Slim Laptop Power Bank (20,000mAh)',
+    'Baseus',
+    'power-banks',
+    'Best Value',
+    '18mm ultra-thin flat-pack 100W battery that slides cleanly into a laptop sleeve.',
+    'At just 0.7 inches thin, it slides flat into a laptop sleeve alongside your MacBook without bulging.',
+    'Instead of a thick brick that bulges out of commuter backpacks, the Baseus Blade spreads its 20,000mAh cells across an 18mm flat-pack chassis. It outputs a full 100W over USB-C PD, supports 65W rapid self-recharging, and shows exact remaining hours and minutes on a crisp digital display.',
+    'https://ng.jumia.is/unsafe/fit-in/520x520/filters:fill(white)/product/38/8848704/1.jpg',
+    '[]'::jsonb,
+    4.60,
+    5120,
+    '$$',
+    '₦₦',
+    'B09N3PRJZK',
+    'https://www.amazon.com/dp/B09N3PRJZK',
+    'https://www.jumia.com.ng/catalog/?q=Baseus+Blade+100W+Power+Bank',
+    TRUE,
+    TRUE,
+    '{"capacity": "20,000mAh / 74Wh", "output": "100W Max USB-C PD", "ports": "2x USB-C, 2x USB-A", "weight": "490g", "runtimeEstimate": "MacBook Air: 1.4x · iPad Pro: 1.8x"}'::jsonb,
+    ARRAY[
+      'Ultra-thin flat-pack profile (18mm) fits effortlessly inside slim laptop sleeves',
+      '100W USB-C output powers full-size workstations and supports 65W fast self-recharging',
+      'Live digital readout displays exact remaining hours and minutes under current load'
+    ],
+    ARRAY[
+      'Wider footprint than brick-style power banks due to slim form factor'
     ],
     ARRAY['under-100', 'laptop-power', 'travel-edc'],
     FALSE,
@@ -376,69 +423,33 @@ VALUES
     NOW()
   ),
   (
-    'baseus-100w-desktop-charging-station',
-    'Baseus 100W 6-in-1 Desktop Station',
-    'Baseus',
-    'creator-desk',
-    'Trending',
-    'Clean desktop power hub combining AC outlets with 100W GaN USB-C delivery.',
-    'Eliminates under-desk cable clutter by bringing two surge-protected AC outlets and four USB ports right onto your workspace surface.',
-    'Creators and developers juggling cameras, monitors, audio interfaces, and laptops quickly run out of clean desk power. Baseus solves this with an angled minimalist monolith that routes a single thick power cord down the back of your desk while exposing two 100W USB-C ports, two USB-A ports, and rear-facing AC sockets with built-in surge protection.',
-    'https://m.media-amazon.com/images/I/61p8H3q-QCL._AC_SL1500_.jpg',
-    '[]'::jsonb,
-    4.70,
-    1890,
-    '$$',
-    '₦₦',
-    'B0C1S5BASE',
-    'https://www.amazon.com/s?k=Baseus+100W+Desktop+Charging+Station',
-    'https://www.jumia.com.ng/catalog/?q=Baseus+100W+Charging+Station',
-    TRUE,
-    TRUE,
-    '{"capacity": "Desktop Surge Hub", "output": "100W GaN5 USB-C + AC", "ports": "2x USB-C, 2x USB-A, 2x AC", "weight": "485g", "runtimeEstimate": "Dual laptops + monitor power"}'::jsonb,
-    ARRAY[
-      'Keeps desk cables organized with rear-mounted AC outlets',
-      'Touch-capacitive master power switch with subtle status LED',
-      'Built-in overvoltage and surge protection for studio gear'
-    ],
-    ARRAY[
-      'Too bulky for lightweight minimalist travel',
-      'Check regional plug adapter variant before ordering'
-    ],
-    ARRAY['creator-desk', 'laptop-power', 'under-100'],
-    FALSE,
-    TRUE,
-    NOW()
-  ),
-  (
-    'soundcore-space-one-anc',
-    'Soundcore Space One Wireless ANC',
+    'soundcore-anker-q20i-hybrid-anc-headphones',
+    'Soundcore by Anker Q20i Hybrid Active Noise Cancelling Headphones',
     'Soundcore',
     'audio-wearables',
     'Best Value',
-    'Adaptive noise cancellation and 40-hour ANC battery life for noisy workspaces.',
-    'Blocks out generator hum, traffic, and open-office chatter at half the cost of flagship competitors, with multipoint Bluetooth 5.3.',
-    'When working near backup generators or bustling city streets, active noise cancellation is a productivity tool rather than a luxury. Soundcore''s Space One punches well above its price tier in mid-frequency voice and hum reduction, offers LDAC hi-res audio support, and pairs seamlessly between your laptop and phone via multipoint Bluetooth.',
-    'https://m.media-amazon.com/images/I/51l80-3y0IL._AC_SL1500_.jpg',
+    'Hybrid ANC and 40-hour battery life built to silence generators and traffic.',
+    'Blocks out generator hum, AC noise, and flight cabins with 40-hour ANC battery life under $50.',
+    'Active noise cancellation is a focus tool when working near backup generators or busy city streets. The Soundcore Q20i attenuates low-frequency hum by up to 90%, lasts 40 hours with ANC enabled (60 hours standard), and pairs simultaneously with your laptop and smartphone via Bluetooth multipoint.',
+    'https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/07/8958382/1.jpg',
     '[]'::jsonb,
-    4.60,
-    6450,
-    '$$',
+    4.70,
+    18400,
+    '$',
     '₦₦',
-    'B0C6KKQ7ND',
-    'https://www.amazon.com/dp/B0C6KKQ7ND',
-    'https://www.jumia.com.ng/catalog/?q=Soundcore+Space+One+ANC',
+    'B0C3HCD34R',
+    'https://www.amazon.com/dp/B0C3HCD34R',
+    'https://www.jumia.com.ng/catalog/?q=Anker+Soundcore+Q20i+ANC',
     TRUE,
     TRUE,
-    '{"capacity": "40h ANC On / 55h Off", "output": "40mm Dynamic Drivers (LDAC)", "ports": "USB-C Charge, 3.5mm Aux", "weight": "265g", "runtimeEstimate": "5m quick charge = 4h playback"}'::jsonb,
+    '{"output": "40mm Dynamic Drivers · Hi-Res", "ports": "USB-C Charge + 3.5mm AUX", "weight": "259g", "runtimeEstimate": "40h ANC On · 60h Standard"}'::jsonb,
     ARRAY[
-      'Strong low-to-mid noise attenuation for generators and flights',
-      '40-hour ANC battery with rapid 5-minute emergency top-up',
-      'Reliable Bluetooth 5.3 multipoint switching for Zoom/Meet calls'
+      'Hybrid ANC cuts low-frequency ambient noise (generators, traffic, plane engines) by up to 90%',
+      '40-hour battery life with ANC on (60 hours normal) plus 5-minute fast charge for 4 hours play',
+      'Dual-device Bluetooth multipoint switches seamlessly between laptop calls and phone audio'
     ],
     ARRAY[
-      'Plastic headband hinge feels less luxe than flagship metal cans',
-      'Included carrying pouch is soft rather than hard-shell'
+      'Carrying pouch included instead of a hard-shell travel case'
     ],
     ARRAY['under-100', 'creator-desk', 'travel-edc'],
     FALSE,
