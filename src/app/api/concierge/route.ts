@@ -102,7 +102,7 @@ function scoreProductMatch(
       product.editorialSummary,
       ...product.pros,
       ...product.personas,
-      ...Object.entries(product.specs).map(([k, v]) => `${k} ${v}`),
+      ...Object.entries(product.specs).map(([k, v]) => `${k} ${v ?? ""}`),
     ]
       .join(" ")
       .toLowerCase();
@@ -124,6 +124,7 @@ function buildCatalogSummary(catalog: Product[]): string {
   return catalog
     .map((p) => {
       const specsSummary = Object.entries(p.specs)
+        .filter(([, v]) => Boolean(v))
         .slice(0, 4)
         .map(([k, v]) => `${k}: ${v}`)
         .join(", ");
@@ -164,13 +165,35 @@ ${buildCatalogSummary(catalog)}
 4. Keep your written guidance crisp, structured, and practical (2–4 concise sentences plus 2–3 key decision bullet points). Let the interactive product cards carry the full specs and store buttons.`;
 }
 
+function formatReadableStreamError(error: unknown): string {
+  if (!error) return "Unexpected AI concierge error. Please try again.";
+
+  if (typeof error === "string") return error;
+
+  if (error instanceof Error) {
+    const msg = error.message || "AI request failed.";
+    if (/api key|unauthorized|401|403/i.test(msg)) {
+      return "Invalid or unauthorized AI API key. Verify GOOGLE_GENERATIVE_AI_API_KEY or OPENAI_API_KEY in Vercel Environment Variables.";
+    }
+    if (/quota|rate limit|429|resource_exhausted/i.test(msg)) {
+      return "AI rate limit or quota reached. Please wait a moment and try again.";
+    }
+    if (/not found|404|model/i.test(msg)) {
+      return `Model configuration issue: ${msg}`;
+    }
+    return msg;
+  }
+
+  return "AI provider error. Check Vercel Runtime Logs for details.";
+}
+
 export async function POST(req: Request) {
   const model = resolveLanguageModel();
   if (!model) {
     return Response.json(
       {
         error:
-          "AI Concierge is not configured. Add GOOGLE_GENERATIVE_AI_API_KEY or OPENAI_API_KEY to .env.local.",
+          "AI Concierge is not configured. Add GOOGLE_GENERATIVE_AI_API_KEY or OPENAI_API_KEY to your environment variables.",
       },
       { status: 503 }
     );
@@ -199,50 +222,47 @@ export async function POST(req: Request) {
     messages: convertToCoreMessages(body.messages),
     maxSteps: 4,
     abortSignal: req.signal,
+    onError({ error }) {
+      console.error("[Concierge streamText error]:", error);
+    },
     tools: {
       recommendProducts: tool({
         description:
           "Searches and returns verified AmongPicks catalog products so the UI can display interactive product cards with specs, price tiers, and direct Amazon/Jumia CTAs.",
+        // Keep Zod schema free of .default(), .min(), .max(), and .int() for full Google Gemini compatibility
         parameters: z.object({
           slugs: z
             .array(z.string())
             .optional()
             .describe("Exact product slugs from the catalog to feature."),
           categorySlug: z
-            .enum([
-              "power-banks",
-              "gan-chargers",
-              "power-stations",
-              "creator-desk",
-              "audio-wearables",
-            ])
+            .string()
             .optional()
-            .describe("Optional category slug filter."),
+            .describe(
+              "Optional category slug: power-banks, gan-chargers, power-stations, creator-desk, or audio-wearables."
+            ),
           persona: z
             .string()
             .optional()
             .describe(
-              "Optional shopper persona tag such as remote-worker, blackout-backup, content-creator, traveler, or commuter."
+              "Optional shopper persona tag: under-100, creator-desk, home-backup, laptop-power, or travel-edc."
             ),
           query: z
             .string()
             .optional()
             .describe("Keywords describing wattage, capacity, brand, or use case."),
           maxGlobalTier: z
-            .enum(["$", "$$", "$$$"])
+            .string()
             .optional()
-            .describe("Maximum Global price tier."),
+            .describe("Maximum Global price tier: $, $$, or $$$."),
           maxNigeriaTier: z
-            .enum(["₦", "₦₦", "₦₦₦"])
+            .string()
             .optional()
-            .describe("Maximum Nigeria price tier."),
+            .describe("Maximum Nigeria price tier: ₦, ₦₦, or ₦₦₦."),
           limit: z
             .number()
-            .int()
-            .min(1)
-            .max(4)
-            .default(3)
-            .describe("Number of top matches to return (1-4)."),
+            .optional()
+            .describe("Number of top matches to return from 1 to 4 (defaults to 3)."),
         }),
         execute: async ({
           slugs,
@@ -255,14 +275,24 @@ export async function POST(req: Request) {
         }) => {
           let candidates = [...catalog];
 
-          if (maxGlobalTier) {
+          if (
+            maxGlobalTier &&
+            (maxGlobalTier === "$" ||
+              maxGlobalTier === "$$" ||
+              maxGlobalTier === "$$$")
+          ) {
             const maxLen = maxGlobalTier.length;
             candidates = candidates.filter(
               (p) => !p.amazonPriceTier || p.amazonPriceTier.length <= maxLen
             );
           }
 
-          if (maxNigeriaTier) {
+          if (
+            maxNigeriaTier &&
+            (maxNigeriaTier === "₦" ||
+              maxNigeriaTier === "₦₦" ||
+              maxNigeriaTier === "₦₦₦")
+          ) {
             const maxLen = maxNigeriaTier.length;
             candidates = candidates.filter(
               (p) => !p.jumiaPriceTier || p.jumiaPriceTier.length <= maxLen
@@ -273,6 +303,8 @@ export async function POST(req: Request) {
             const ngMatches = candidates.filter((p) => p.hasJumia);
             if (ngMatches.length > 0) candidates = ngMatches;
           }
+
+          const maxResults = Math.min(4, Math.max(1, Math.trunc(limit ?? 3)));
 
           const ranked = candidates
             .map((product) => ({
@@ -285,7 +317,7 @@ export async function POST(req: Request) {
               }),
             }))
             .sort((a, b) => b.score - a.score)
-            .slice(0, limit)
+            .slice(0, maxResults)
             .map(({ product }) => product);
 
           return {
@@ -297,5 +329,7 @@ export async function POST(req: Request) {
     },
   });
 
-  return result.toDataStreamResponse();
+  return result.toDataStreamResponse({
+    getErrorMessage: formatReadableStreamError,
+  });
 }
