@@ -36,7 +36,7 @@ function isRealApiKey(value: string | undefined): value is string {
 function resolveLanguageModel() {
   if (isRealApiKey(process.env.GOOGLE_GENERATIVE_AI_API_KEY)) {
     const geminiModel =
-      process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+      process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
     return google(geminiModel);
   }
 
