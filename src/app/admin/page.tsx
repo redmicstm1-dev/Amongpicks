@@ -1522,3 +1522,4 @@ export default async function AdminDashboardPage({
     </div>
   );
 }
+
