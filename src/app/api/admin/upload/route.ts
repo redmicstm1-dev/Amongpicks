@@ -1,68 +1,64 @@
 // File: src/app/api/admin/upload/route.ts
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import {
+  ALLOWED_IMAGE_MIME_EXTENSIONS,
+  ALLOWED_VIDEO_MIME_EXTENSIONS,
+  checkRateLimit,
+  getHashedClientKey,
+  isAdminSessionValid,
+  isSameOriginRequest,
+  MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+  PRODUCT_IMAGES_BUCKET,
+  PRODUCT_VIDEOS_BUCKET,
+  verifyImageMagicBytes,
+} from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
-const ADMIN_COOKIE_NAME = "amongpicks_admin_session";
-const BUCKET_NAME = "product-images";
-const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB (safely within Vercel's 4.5 MB body limit)
+interface SignedVideoRequestBody {
+  mode?: string;
+  contentType?: string;
+  fileSize?: number;
+}
 
-const ALLOWED_MIME_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/avif": "avif",
-};
+async function ensureStrictPublicBucket(
+  supabaseAdmin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  bucketName: string,
+  allowedMimeTypes: string[],
+  fileSizeLimit: number
+): Promise<string | null> {
+  const { data: existingBucket } =
+    await supabaseAdmin.storage.getBucket(bucketName);
 
-function getConfiguredAdminPassword(): string | null {
-  const raw = (
-    process.env.ADMIN_PASSWORD ??
-    process.env.AMONGPICKS_ADMIN_PASSWORD ??
-    ""
-  ).trim();
-
-  if (
-    !raw ||
-    raw.toLowerCase().includes("your-") ||
-    raw.toLowerCase().includes("changeme")
-  ) {
+  if (existingBucket) {
     return null;
   }
-  return raw;
-}
 
-function signAdminSession(password: string): string {
-  const salt =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.slice(0, 24) ||
-    "amongpicks-local-salt";
-  return createHmac("sha256", `${password}:${salt}`)
-    .update("amongpicks-admin-v1")
-    .digest("hex");
-}
+  const { error } = await supabaseAdmin.storage.createBucket(bucketName, {
+    public: true,
+    fileSizeLimit,
+    allowedMimeTypes,
+  });
 
-function safeEqualStrings(a: string, b: string): boolean {
-  const hashA = createHash("sha256").update(a).digest();
-  const hashB = createHash("sha256").update(b).digest();
-  return timingSafeEqual(hashA, hashB);
-}
+  if (error && !error.message.toLowerCase().includes("already exists")) {
+    return error.message;
+  }
 
-async function isAdminAuthorized(): Promise<boolean> {
-  const password = getConfiguredAdminPassword();
-  if (!password) return false;
-
-  const cookieStore = await cookies();
-  const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  if (!token) return false;
-
-  return safeEqualStrings(token, signAdminSession(password));
+  return null;
 }
 
 export async function POST(request: Request) {
-  const authorized = await isAdminAuthorized();
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { error: "Cross-origin upload requests are forbidden." },
+      { status: 403 }
+    );
+  }
+
+  const authorized = await isAdminSessionValid();
   if (!authorized) {
     return NextResponse.json(
       { error: "Unauthorized. Please sign in to /admin first." },
@@ -70,14 +66,115 @@ export async function POST(request: Request) {
     );
   }
 
+  const rateKey = await getHashedClientKey("admin-upload");
+  const rateCheck = checkRateLimit(rateKey, 30, 5 * 60 * 1000);
+  if (!rateCheck.allowed) {
+    return NextResponse.json(
+      {
+        error: `Upload rate limit reached. Try again in ${rateCheck.retryAfterSeconds}s.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateCheck.retryAfterSeconds) },
+      }
+    );
+  }
+
   const supabaseAdmin = createSupabaseAdminClient();
   if (!supabaseAdmin) {
     return NextResponse.json(
-      { error: "SUPABASE_SERVICE_ROLE_KEY is required to upload images." },
+      { error: "SUPABASE_SERVICE_ROLE_KEY is required for media uploads." },
       { status: 500 }
     );
   }
 
+  const reqContentType = (request.headers.get("content-type") ?? "").toLowerCase();
+
+  // ==========================================================================
+  // MODE A: Signed Direct-to-Supabase Upload URL for Optional Product Videos
+  // ==========================================================================
+  if (reqContentType.includes("application/json")) {
+    let body: SignedVideoRequestBody;
+    try {
+      body = (await request.json()) as SignedVideoRequestBody;
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON payload." },
+        { status: 400 }
+      );
+    }
+
+    if (body.mode !== "signed-video") {
+      return NextResponse.json(
+        { error: "Unsupported upload mode." },
+        { status: 400 }
+      );
+    }
+
+    const mime = (body.contentType ?? "").trim().toLowerCase();
+    const ext = ALLOWED_VIDEO_MIME_EXTENSIONS[mime];
+    if (!ext) {
+      return NextResponse.json(
+        {
+          error:
+            "Unsupported video format. Allowed formats: MP4, WebM, or MOV.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const fileSize = Number(body.fileSize ?? 0);
+    if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_VIDEO_BYTES) {
+      return NextResponse.json(
+        { error: "Video must be between 1 byte and 30 MB." },
+        { status: 400 }
+      );
+    }
+
+    const bucketErr = await ensureStrictPublicBucket(
+      supabaseAdmin,
+      PRODUCT_VIDEOS_BUCKET,
+      Object.keys(ALLOWED_VIDEO_MIME_EXTENSIONS),
+      MAX_VIDEO_BYTES
+    );
+
+    if (bucketErr) {
+      return NextResponse.json(
+        { error: `Video bucket setup failed: ${bucketErr}` },
+        { status: 500 }
+      );
+    }
+
+    const objectPath = `videos/${Date.now()}-${randomUUID()}.${ext}`;
+    const { data: signedData, error: signedError } = await supabaseAdmin.storage
+      .from(PRODUCT_VIDEOS_BUCKET)
+      .createSignedUploadUrl(objectPath);
+
+    if (signedError || !signedData?.signedUrl) {
+      return NextResponse.json(
+        {
+          error:
+            signedError?.message ?? "Failed to create signed video upload URL.",
+        },
+        { status: 500 }
+      );
+    }
+
+    const { data: publicUrlData } = supabaseAdmin.storage
+      .from(PRODUCT_VIDEOS_BUCKET)
+      .getPublicUrl(objectPath);
+
+    return NextResponse.json({
+      signedUrl: signedData.signedUrl,
+      token: signedData.token,
+      path: objectPath,
+      publicUrl: publicUrlData.publicUrl,
+    });
+  }
+
+  // ==========================================================================
+  // MODE B: Direct Server-Verified Image Upload (Binary Magic-Byte Checked)
+  // ==========================================================================
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -96,57 +193,58 @@ export async function POST(request: Request) {
     );
   }
 
-  const ext = ALLOWED_MIME_EXTENSIONS[fileEntry.type.toLowerCase()];
+  const imageMime = fileEntry.type.toLowerCase();
+  const ext = ALLOWED_IMAGE_MIME_EXTENSIONS[imageMime];
   if (!ext) {
     return NextResponse.json(
       {
         error:
-          "Unsupported image format. Please upload JPG, PNG, WebP, or AVIF.",
+          "Unsupported image format. Only JPG, PNG, WebP, and AVIF are allowed.",
       },
       { status: 400 }
     );
   }
 
-  if (fileEntry.size <= 0 || fileEntry.size > MAX_FILE_BYTES) {
+  if (fileEntry.size <= 0 || fileEntry.size > MAX_IMAGE_BYTES) {
     return NextResponse.json(
       { error: "Image must be between 1 byte and 4 MB." },
       { status: 400 }
     );
   }
 
-  // Ensure the public `product-images` bucket exists
-  const { data: existingBucket } =
-    await supabaseAdmin.storage.getBucket(BUCKET_NAME);
-
-  if (!existingBucket) {
-    const { error: bucketError } = await supabaseAdmin.storage.createBucket(
-      BUCKET_NAME,
-      {
-        public: true,
-        fileSizeLimit: MAX_FILE_BYTES,
-        allowedMimeTypes: Object.keys(ALLOWED_MIME_EXTENSIONS),
-      }
-    );
-
-    if (
-      bucketError &&
-      !bucketError.message.toLowerCase().includes("already exists")
-    ) {
-      return NextResponse.json(
-        { error: `Storage bucket setup failed: ${bucketError.message}` },
-        { status: 500 }
-      );
-    }
-  }
-
   const arrayBuffer = await fileEntry.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
-  const objectPath = `products/${Date.now()}-${randomUUID()}.${ext}`;
 
+  // Reject spoofed MIME headers, HTML, JS, or SVG files disguised as images
+  if (!verifyImageMagicBytes(buffer, imageMime)) {
+    return NextResponse.json(
+      {
+        error:
+          "File signature rejected. The uploaded file does not match a valid JPG, PNG, WebP, or AVIF image.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const bucketErr = await ensureStrictPublicBucket(
+    supabaseAdmin,
+    PRODUCT_IMAGES_BUCKET,
+    Object.keys(ALLOWED_IMAGE_MIME_EXTENSIONS),
+    MAX_IMAGE_BYTES
+  );
+
+  if (bucketErr) {
+    return NextResponse.json(
+      { error: `Image bucket setup failed: ${bucketErr}` },
+      { status: 500 }
+    );
+  }
+
+  const objectPath = `products/${Date.now()}-${randomUUID()}.${ext}`;
   const { error: uploadError } = await supabaseAdmin.storage
-    .from(BUCKET_NAME)
+    .from(PRODUCT_IMAGES_BUCKET)
     .upload(objectPath, buffer, {
-      contentType: fileEntry.type,
+      contentType: imageMime,
       cacheControl: "31536000",
       upsert: false,
     });
@@ -159,7 +257,7 @@ export async function POST(request: Request) {
   }
 
   const { data: publicUrlData } = supabaseAdmin.storage
-    .from(BUCKET_NAME)
+    .from(PRODUCT_IMAGES_BUCKET)
     .getPublicUrl(objectPath);
 
   return NextResponse.json({
