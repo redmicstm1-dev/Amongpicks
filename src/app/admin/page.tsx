@@ -8,7 +8,6 @@ import {
   Activity,
   ArrowLeft,
   BarChart3,
-  CheckCircle2,
   ExternalLink,
   Globe,
   Lock,
@@ -44,6 +43,7 @@ import {
   AdminProductForm,
   type AdminEditableProduct,
 } from "@/components/AdminProductForm";
+import { AdminToast } from "@/components/AdminToast";
 import type { Product } from "@/types/product";
 
 export const dynamic = "force-dynamic";
@@ -85,24 +85,28 @@ interface AdminProductRecord extends Product {
   videoUrl?: string;
 }
 
-async function clearAllAdminSessionCookies() {
+async function clearAdminSessionCookies() {
   const cookieStore = await cookies();
   const isProd = process.env.NODE_ENV === "production";
-  const cookieNames = [ADMIN_COOKIE_NAME, LEGACY_ADMIN_COOKIE_NAME];
-  const cookiePaths = ["/", "/admin"];
 
-  for (const name of cookieNames) {
-    for (const path of cookiePaths) {
-      cookieStore.set(name, "", {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: isProd,
-        path,
-        maxAge: 0,
-        expires: new Date(0),
-      });
-    }
-  }
+  // Set each cookie name ONCE so Next.js ResponseCookies Map never overwrites `path: "/"`
+  cookieStore.set(ADMIN_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProd,
+    path: "/",
+    maxAge: 0,
+    expires: new Date(0),
+  });
+
+  cookieStore.set(LEGACY_ADMIN_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProd,
+    path: "/admin",
+    maxAge: 0,
+    expires: new Date(0),
+  });
 }
 
 async function requireAdminSession() {
@@ -237,7 +241,7 @@ async function loginAction(formData: FormData) {
   const rateKey = await getHashedClientKey("admin-login");
   const rateCheck = checkRateLimit(rateKey, 6, 10 * 60 * 1000);
   if (!rateCheck.allowed) {
-    await clearAllAdminSessionCookies();
+    await clearAdminSessionCookies();
     redirect(
       `/admin?error=${encodeURIComponent(
         `Too many login attempts. Wait ${rateCheck.retryAfterSeconds}s and try again.`
@@ -247,33 +251,44 @@ async function loginAction(formData: FormData) {
 
   const configuredPassword = getConfiguredAdminPassword();
   if (!configuredPassword) {
-    await clearAllAdminSessionCookies();
+    await clearAdminSessionCookies();
     redirect("/admin?error=ADMIN_PASSWORD+is+not+configured+in+environment.");
   }
 
   const submitted = String(formData.get("password") ?? "").trim();
   if (!submitted || !safeEqualStrings(submitted, configuredPassword)) {
-    await clearAllAdminSessionCookies();
+    await clearAdminSessionCookies();
     redirect("/admin?error=Invalid+admin+password.");
   }
 
-  await clearAllAdminSessionCookies();
   const cookieStore = await cookies();
+  const isProd = process.env.NODE_ENV === "production";
+
   cookieStore.set(ADMIN_COOKIE_NAME, signAdminSession(configuredPassword), {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isProd,
     path: "/",
     maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
   });
 
+  cookieStore.set(LEGACY_ADMIN_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProd,
+    path: "/admin",
+    maxAge: 0,
+    expires: new Date(0),
+  });
+
+  revalidatePath("/admin");
   redirect("/admin?notice=Signed+in+to+AmongPicks+CMS.");
 }
 
 async function logoutAction() {
   "use server";
 
-  await clearAllAdminSessionCookies();
+  await clearAdminSessionCookies();
   revalidatePath("/admin");
   redirect("/admin?notice=Signed+out.");
 }
@@ -685,9 +700,17 @@ export default async function AdminDashboardPage({
       !process.env.AMAZON_ASSOCIATE_TAG.includes("your-")
   );
 
+  const toastKey = `${params.error ?? ""}|${params.notice ?? ""}`;
+
   if (!isAuthed) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 text-[#18181B]">
+        <AdminToast
+          key={toastKey}
+          notice={params.notice}
+          error={params.error}
+        />
+
         <div className="w-full max-w-md rounded-2xl border border-[#E4E4E7] bg-white p-7">
           <div className="flex items-center justify-between">
             <Link
@@ -709,18 +732,6 @@ export default async function AdminDashboardPage({
             Sign in to manage Amazon &amp; Jumia product picks, upload images
             and optional videos, and inspect outbound CTR telemetry.
           </p>
-
-          {params.error && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
-              {params.error}
-            </div>
-          )}
-
-          {params.notice && (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
-              {params.notice}
-            </div>
-          )}
 
           {!configuredPassword ? (
             <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900">
@@ -876,6 +887,8 @@ export default async function AdminDashboardPage({
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#18181B]">
+      <AdminToast key={toastKey} notice={params.notice} error={params.error} />
+
       {/* Admin Header */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -975,19 +988,6 @@ export default async function AdminDashboardPage({
                 </p>
               )}
             </div>
-          </div>
-        )}
-
-        {params.error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
-            {params.error}
-          </div>
-        )}
-
-        {params.notice && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{params.notice}</span>
           </div>
         )}
 
