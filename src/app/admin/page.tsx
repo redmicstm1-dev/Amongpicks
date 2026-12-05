@@ -4,7 +4,6 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import {
   Activity,
   ArrowLeft,
@@ -28,6 +27,17 @@ import {
   mapProductRowToProduct,
   type ProductRow,
 } from "@/lib/supabase/server";
+import {
+  ADMIN_COOKIE_NAME,
+  checkRateLimit,
+  getConfiguredAdminPassword,
+  getHashedClientKey,
+  isAdminSessionValid,
+  safeEqualStrings,
+  sanitizeOptionalVideoUrl,
+  sanitizePublicHttpUrl,
+  signAdminSession,
+} from "@/lib/security";
 import {
   AdminProductForm,
   type AdminEditableProduct,
@@ -69,59 +79,11 @@ interface AdminProductRecord extends Product {
   tagline: string;
   reviewBody: string;
   galleryUrls: string[];
-}
-
-const ADMIN_COOKIE_NAME = "amongpicks_admin_session";
-
-// ============================================================================
-// AUTHENTICATION HELPERS (HMAC-SHA256 + Timing-Safe Comparison)
-// ============================================================================
-function getConfiguredAdminPassword(): string | null {
-  const raw = (
-    process.env.ADMIN_PASSWORD ??
-    process.env.AMONGPICKS_ADMIN_PASSWORD ??
-    ""
-  ).trim();
-
-  if (
-    !raw ||
-    raw.toLowerCase().includes("your-") ||
-    raw.toLowerCase().includes("changeme")
-  ) {
-    return null;
-  }
-  return raw;
-}
-
-function signAdminSession(password: string): string {
-  const salt =
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.slice(0, 24) ||
-    "amongpicks-local-salt";
-  return createHmac("sha256", `${password}:${salt}`)
-    .update("amongpicks-admin-v1")
-    .digest("hex");
-}
-
-function safeEqualStrings(a: string, b: string): boolean {
-  const hashA = createHash("sha256").update(a).digest();
-  const hashB = createHash("sha256").update(b).digest();
-  return timingSafeEqual(hashA, hashB);
-}
-
-async function isAdminAuthenticated(): Promise<boolean> {
-  const password = getConfiguredAdminPassword();
-  if (!password) return false;
-
-  const cookieStore = await cookies();
-  const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-  if (!token) return false;
-
-  const expectedToken = signAdminSession(password);
-  return safeEqualStrings(token, expectedToken);
+  videoUrl?: string;
 }
 
 async function requireAdminSession() {
-  const authed = await isAdminAuthenticated();
+  const authed = await isAdminSessionValid();
   if (!authed) {
     redirect("/admin?error=Session+expired.+Please+sign+in+again.");
   }
@@ -202,11 +164,10 @@ function parseGalleryUrls(
     const cleaned: string[] = [];
 
     for (const item of parsed) {
-      if (typeof item !== "string") continue;
-      const trimmed = item.trim();
-      if (/^https?:\/\//i.test(trimmed) && !seen.has(trimmed)) {
-        seen.add(trimmed);
-        cleaned.push(trimmed);
+      const safeUrl = sanitizePublicHttpUrl(item);
+      if (safeUrl && !seen.has(safeUrl)) {
+        seen.add(safeUrl);
+        cleaned.push(safeUrl);
       }
     }
     return cleaned;
@@ -218,9 +179,8 @@ function parseGalleryUrls(
 function normalizeGalleryArray(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((item): item is string => typeof item === "string")
-    .map((u) => u.trim())
-    .filter((u) => /^https?:\/\//i.test(u));
+    .map((item) => sanitizePublicHttpUrl(item))
+    .filter((u): u is string => Boolean(u));
 }
 
 function formatSpecsForTextarea(specs: Product["specs"]): string {
@@ -251,6 +211,16 @@ function formatTimestamp(iso: string): string {
 async function loginAction(formData: FormData) {
   "use server";
 
+  const rateKey = await getHashedClientKey("admin-login");
+  const rateCheck = checkRateLimit(rateKey, 6, 10 * 60 * 1000);
+  if (!rateCheck.allowed) {
+    redirect(
+      `/admin?error=${encodeURIComponent(
+        `Too many login attempts. Wait ${rateCheck.retryAfterSeconds}s and try again.`
+      )}`
+    );
+  }
+
   const configuredPassword = getConfiguredAdminPassword();
   if (!configuredPassword) {
     redirect("/admin?error=ADMIN_PASSWORD+is+not+configured+in+environment.");
@@ -266,7 +236,7 @@ async function loginAction(formData: FormData) {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    path: "/", // Shared across /admin and /api/admin/upload
+    path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
 
@@ -344,7 +314,34 @@ async function saveProductAction(formData: FormData) {
     formData.get("editorial_summary") ?? ""
   ).trim();
   const reviewBodyInput = String(formData.get("review_body") ?? "").trim();
-  const imageUrl = String(formData.get("image_url") ?? "").trim();
+
+  const imageUrl = sanitizePublicHttpUrl(formData.get("image_url"));
+  const amazonUrl = sanitizePublicHttpUrl(formData.get("amazon_url"));
+  const jumiaUrl = sanitizePublicHttpUrl(formData.get("jumia_url"));
+
+  if (!slug || !name || !brand || !categorySlug || !imageUrl) {
+    redirect(
+      "/admin?error=Valid+Title,+Brand,+Category,+and+http(s)+Primary+Image+are+required."
+    );
+  }
+
+  if (!amazonUrl || !jumiaUrl) {
+    redirect(
+      "/admin?error=Valid+http(s)+Amazon+URL+and+Jumia+URL+are+required."
+    );
+  }
+
+  const rawVideoInput = String(formData.get("video_url") ?? "").trim();
+  let safeVideoUrl: string | null = null;
+  if (rawVideoInput) {
+    safeVideoUrl = sanitizeOptionalVideoUrl(rawVideoInput);
+    if (!safeVideoUrl) {
+      redirect(
+        "/admin?error=Invalid+video+URL.+Use+a+YouTube/Shorts+link,+uploaded+video,+or+direct+.mp4/.webm/.mov+URL."
+      );
+    }
+  }
+
   const galleryUrls = parseGalleryUrls(formData.get("gallery_urls"), imageUrl);
 
   const ratingNum = Number(formData.get("rating") ?? 4.7);
@@ -363,8 +360,6 @@ async function saveProductAction(formData: FormData) {
   const priceTierNg = String(formData.get("price_tier_ng") ?? "₦₦").trim();
 
   const amazonAsin = String(formData.get("amazon_asin") ?? "").trim() || null;
-  const amazonUrl = String(formData.get("amazon_url") ?? "").trim();
-  const jumiaUrl = String(formData.get("jumia_url") ?? "").trim();
 
   const pros = parseLines(formData.get("pros"));
   const cons = parseLines(formData.get("cons"));
@@ -374,20 +369,7 @@ async function saveProductAction(formData: FormData) {
   const isFeatured = formData.get("is_featured") === "on";
   const isPublished = formData.get("is_published") === "on";
 
-  if (!slug || !name || !brand || !categorySlug || !imageUrl) {
-    redirect(
-      "/admin?error=Title,+Brand,+Category,+and+Primary+Image+are+required."
-    );
-  }
-
-  if (!amazonUrl || !jumiaUrl) {
-    redirect(
-      "/admin?error=Both+Amazon+URL+and+Jumia+URL+are+required+for+dual-market+coverage."
-    );
-  }
-
   if (originalSlug) {
-    // Editing an existing record
     const { data: existing } = await supabaseAdmin
       .from("products")
       .select("id")
@@ -405,6 +387,7 @@ async function saveProductAction(formData: FormData) {
       review_body: reviewBodyInput || editorialSummary || name,
       image_url: imageUrl,
       gallery_urls: galleryUrls,
+      video_url: safeVideoUrl,
       rating,
       review_count: reviewCount,
       price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
@@ -446,7 +429,6 @@ async function saveProductAction(formData: FormData) {
       }
     }
   } else {
-    // Creating a new record -> ensure unique slug if title collides
     const { data: collision } = await supabaseAdmin
       .from("products")
       .select("id")
@@ -468,6 +450,7 @@ async function saveProductAction(formData: FormData) {
       review_body: reviewBodyInput || editorialSummary || name,
       image_url: imageUrl,
       gallery_urls: galleryUrls,
+      video_url: safeVideoUrl,
       rating,
       review_count: reviewCount,
       price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
@@ -642,6 +625,7 @@ async function loadAdminDashboardData() {
       tagline?: string | null;
       review_body?: string | null;
       gallery_urls?: unknown;
+      video_url?: string | null;
     }
   >;
 
@@ -651,6 +635,7 @@ async function loadAdminDashboardData() {
     tagline: row.tagline ?? "",
     reviewBody: row.review_body ?? "",
     galleryUrls: normalizeGalleryArray(row.gallery_urls),
+    videoUrl: sanitizeOptionalVideoUrl(row.video_url) ?? undefined,
   }));
 
   const clicks = (clicksRes.data ?? []) as ClickRow[];
@@ -672,14 +657,13 @@ export default async function AdminDashboardPage({
 }: AdminPageProps) {
   const params = await searchParams;
   const configuredPassword = getConfiguredAdminPassword();
-  const isAuthed = await isAdminAuthenticated();
+  const isAuthed = await isAdminSessionValid();
   const hasServiceRole = isSupabaseAdminConfigured();
   const hasAmazonTag = Boolean(
     process.env.AMAZON_ASSOCIATE_TAG?.trim() &&
       !process.env.AMAZON_ASSOCIATE_TAG.includes("your-")
   );
 
-  // Unauthenticated View -> Clean Editorial Sign-In Screen
   if (!isAuthed) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAFA] px-4 text-[#18181B]">
@@ -701,8 +685,8 @@ export default async function AdminDashboardPage({
             Internal CMS &amp; Click Telemetry
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-            Sign in to manage Amazon &amp; Jumia product picks, upload images,
-            and inspect outbound CTR telemetry.
+            Sign in to manage Amazon &amp; Jumia product picks, upload images
+            and optional videos, and inspect outbound CTR telemetry.
           </p>
 
           {params.error && (
@@ -772,7 +756,6 @@ export default async function AdminDashboardPage({
     );
   }
 
-  // Authenticated View -> Load Live Products + Click Telemetry
   const { products, clicks, totalClickCount, productsError, clicksError } =
     await loadAdminDashboardData();
 
@@ -792,6 +775,7 @@ export default async function AdminDashboardPage({
         reviewBody: editingProduct.reviewBody,
         imageUrl: editingProduct.imageUrl,
         galleryUrls: editingProduct.galleryUrls,
+        videoUrl: editingProduct.videoUrl,
         rating: editingProduct.rating,
         reviewCount: editingProduct.reviewCount,
         amazonPriceTier: editingProduct.amazonPriceTier,
@@ -808,7 +792,6 @@ export default async function AdminDashboardPage({
       }
     : null;
 
-  // Compute Telemetry Aggregations
   const sampledClicks = clicks.length;
   const amazonClicks = clicks.filter((c) => c.store === "amazon").length;
   const jumiaClicks = clicks.filter((c) => c.store === "jumia").length;
@@ -938,7 +921,6 @@ export default async function AdminDashboardPage({
       </header>
 
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6 lg:px-8">
-        {/* Diagnostic & Feedback Banners */}
         {!hasServiceRole && (
           <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -949,8 +931,7 @@ export default async function AdminDashboardPage({
               <p className="mt-0.5">
                 Add your Supabase{" "}
                 <code className="font-mono font-semibold">service_role</code>{" "}
-                (or <code className="font-mono">sb_secret_...</code>) key to{" "}
-                <code className="font-mono">.env.local</code> and Vercel
+                key to <code className="font-mono">.env.local</code> and Vercel
                 Environment Variables, then redeploy.
               </p>
             </div>
@@ -1293,6 +1274,7 @@ export default async function AdminDashboardPage({
                               {product.brand} · {product.slug}
                               {product.galleryUrls.length > 0 &&
                                 ` · +${product.galleryUrls.length} gallery`}
+                              {product.videoUrl ? " · Video" : ""}
                             </p>
                           </div>
                         </div>
@@ -1431,8 +1413,8 @@ export default async function AdminDashboardPage({
                   : "Add New Lab-Vetted Product"}
               </h2>
               <p className="text-xs text-[#71717A]">
-                Slugs auto-generate from the title. Paste image URLs or upload
-                photos directly from your device.
+                Slugs auto-generate from the title. Paste image/video URLs or
+                upload files directly from your device.
               </p>
             </div>
 
