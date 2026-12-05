@@ -19,6 +19,7 @@ import {
   getPublishedProducts,
 } from "@/lib/supabase/server";
 import { Footer } from "@/components/Footer";
+import { ProductImageGallery } from "@/components/ProductImageGallery";
 import type { Product, RegionCode } from "@/types/product";
 
 export const dynamic = "force-dynamic";
@@ -36,12 +37,11 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const PERSONA_LABELS: Record<string, string> = {
-  "remote-worker": "Remote Workers",
-  "blackout-backup": "Blackout & Grid Backup",
-  "content-creator": "Content Creators",
-  traveler: "Frequent Travelers",
-  commuter: "Daily Commuters",
-  student: "Students & Study Setups",
+  "under-100": "Under $100 / Budget",
+  "creator-desk": "Creator Desk",
+  "home-backup": "Home Office Backup",
+  "laptop-power": "100W+ Laptop Power",
+  "travel-edc": "Travel & Daily Carry",
 };
 
 function formatCategoryName(slug: string): string {
@@ -63,6 +63,7 @@ function formatVerifiedDate(isoDate: string): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -85,25 +86,43 @@ async function detectServerRegion(): Promise<RegionCode> {
   return country === "NG" ? "NG" : "GLOBAL";
 }
 
-async function fetchExtendedReviewBody(slug: string): Promise<string | null> {
+async function fetchReviewExtras(slug: string): Promise<{
+  reviewBody: string | null;
+  galleryUrls: string[];
+}> {
   try {
     const supabase = createSupabasePublicClient();
-    if (!supabase) return null;
+    if (!supabase) return { reviewBody: null, galleryUrls: [] };
 
     const { data, error } = await supabase
       .from("products")
-      .select("review_body")
+      .select("review_body, gallery_urls")
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
 
-    if (error || !data) return null;
-    const body = (data as { review_body?: string | null }).review_body;
-    return typeof body === "string" && body.trim().length > 0
-      ? body.trim()
-      : null;
+    if (error || !data) return { reviewBody: null, galleryUrls: [] };
+
+    const row = data as {
+      review_body?: string | null;
+      gallery_urls?: unknown;
+    };
+
+    const reviewBody =
+      typeof row.review_body === "string" && row.review_body.trim().length > 0
+        ? row.review_body.trim()
+        : null;
+
+    const galleryUrls = Array.isArray(row.gallery_urls)
+      ? row.gallery_urls
+          .filter((item): item is string => typeof item === "string")
+          .map((u) => u.trim())
+          .filter((u) => /^https?:\/\//i.test(u))
+      : [];
+
+    return { reviewBody, galleryUrls };
   } catch {
-    return null;
+    return { reviewBody: null, galleryUrls: [] };
   }
 }
 
@@ -120,7 +139,9 @@ export async function generateMetadata({
   }
 
   const categoryName = formatCategoryName(product.categorySlug);
-  const title = `${product.title} Review (${product.rating.toFixed(1)}★) — Global & Nigeria Buying Guide | AmongPicks`;
+  const title = `${product.title} Review (${product.rating.toFixed(
+    1
+  )}★) — Global & Nigeria Buying Guide | AmongPicks`;
   const description = `${product.editorialSummary} Tested specs, pros & cons, and live Amazon & Jumia availability in ${categoryName}.`;
 
   return {
@@ -138,12 +159,12 @@ export async function generateMetadata({
   };
 }
 
-function buildProductJsonLd(product: Product) {
+function buildProductJsonLd(product: Product, allImages: string[]) {
   return {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.title,
-    image: [product.imageUrl],
+    image: allImages.length > 0 ? allImages : [product.imageUrl],
     description: product.editorialSummary,
     sku: product.jumiaSku ?? product.slug,
     mpn: product.amazonAsin ?? product.slug,
@@ -205,16 +226,29 @@ function buildProductJsonLd(product: Product) {
 export default async function ProductReviewPage({ params }: ReviewPageProps) {
   const { slug } = await params;
 
-  const [product, allProducts, region, extendedReviewBody] = await Promise.all([
+  const [product, allProducts, region, extras] = await Promise.all([
     getProductBySlug(slug),
     getPublishedProducts(),
     detectServerRegion(),
-    fetchExtendedReviewBody(slug),
+    fetchReviewExtras(slug),
   ]);
 
   if (!product) {
     notFound();
   }
+
+  const allImages = Array.from(
+    new Set(
+      [product.imageUrl, ...extras.galleryUrls]
+        .map((u) => u?.trim())
+        .filter((u): u is string => Boolean(u))
+    )
+  );
+
+  const specEntries = Object.entries(product.specs).filter(
+    (entry): entry is [string, string] =>
+      typeof entry[1] === "string" && entry[1].trim().length > 0
+  );
 
   const categoryName = formatCategoryName(product.categorySlug);
   const alternatives = allProducts
@@ -266,7 +300,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
     </a>
   ) : null;
 
-  const jsonLd = buildProductJsonLd(product);
+  const jsonLd = buildProductJsonLd(product, allImages);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
@@ -276,17 +310,15 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* Editorial Top Header */}
+      {/* Clean Editorial Top Header (Matches Navbar Wordmark) */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#18181B] font-mono text-xs font-bold text-white">
-                AP
-              </span>
-              <span className="font-display text-base font-bold tracking-tight text-[#18181B]">
-                AmongPicks
-              </span>
+            <Link
+              href="/"
+              className="font-display text-lg font-extrabold tracking-tight text-[#18181B] sm:text-xl"
+            >
+              Among<span className="text-[#EA580C]">Picks</span>
             </Link>
             <span className="hidden h-4 w-px bg-[#E4E4E7] sm:inline-block" />
             <Link
@@ -319,7 +351,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             <span className="font-semibold text-[#18181B]">
               Reader-Supported Lab Reviews:
             </span>{" "}
-            As an Amazon Associate and Jumia KOL partner, AmongPicks earns from
+            As an Amazon Associate and Jumia partner, AmongPicks earns from
             qualifying purchases at no extra cost to you.
           </p>
           <Link
@@ -351,13 +383,12 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
 
         {/* Above-the-Fold Studio Hero Grid */}
         <section className="grid grid-cols-1 gap-8 rounded-2xl border border-[#E4E4E7] bg-white p-5 sm:p-8 lg:grid-cols-12">
-          {/* Product Studio Visual */}
-          <div className="flex items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-6 lg:col-span-5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={product.imageUrl}
-              alt={product.title}
-              className="max-h-80 w-full object-contain"
+          {/* Interactive Multi-Image Product Gallery */}
+          <div className="lg:col-span-5">
+            <ProductImageGallery
+              images={allImages}
+              title={product.title}
+              brand={product.brand}
             />
           </div>
 
@@ -458,7 +489,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 AmongPicks Lab Verdict &amp; Field Notes
               </h2>
               <div className="mt-3 space-y-3 text-sm leading-relaxed text-[#3F3F46]">
-                <p>{extendedReviewBody ?? product.editorialSummary}</p>
+                <p>{extras.reviewBody ?? product.editorialSummary}</p>
                 <p>
                   For{" "}
                   <strong className="font-semibold text-[#18181B]">
@@ -500,13 +531,13 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 Verified Technical Specifications
               </h2>
               <dl className="mt-4 divide-y divide-[#E4E4E7] border-t border-[#E4E4E7]">
-                {Object.entries(product.specs).map(([key, value]) => (
+                {specEntries.map(([key, value]) => (
                   <div
                     key={key}
                     className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4"
                   >
                     <dt className="font-mono text-xs uppercase tracking-wide text-[#71717A]">
-                      {key.replace(/_/g, " ")}
+                      {key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim()}
                     </dt>
                     <dd className="font-mono text-xs font-medium text-[#18181B] sm:col-span-2">
                       {value}
