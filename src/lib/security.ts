@@ -2,7 +2,10 @@
 import { cookies, headers } from "next/headers";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-export const ADMIN_COOKIE_NAME = "amongpicks_admin_session";
+export const ADMIN_COOKIE_NAME = "amongpicks_admin_session_v2";
+export const LEGACY_ADMIN_COOKIE_NAME = "amongpicks_admin_session";
+export const ADMIN_SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
+
 export const PRODUCT_IMAGES_BUCKET = "product-images";
 export const PRODUCT_VIDEOS_BUCKET = "product-videos";
 
@@ -43,13 +46,19 @@ export function getConfiguredAdminPassword(): string | null {
   return raw;
 }
 
-export function signAdminSession(password: string): string {
+function computeSessionSignature(password: string, issuedAtSec: number): string {
   const salt =
     process.env.SUPABASE_SERVICE_ROLE_KEY?.slice(0, 24) ||
     "amongpicks-local-salt";
   return createHmac("sha256", `${password}:${salt}`)
-    .update("amongpicks-admin-v1")
+    .update(`amongpicks-admin-v2:${issuedAtSec}`)
     .digest("hex");
+}
+
+export function signAdminSession(password: string): string {
+  const issuedAtSec = Math.floor(Date.now() / 1000);
+  const sig = computeSessionSignature(password, issuedAtSec);
+  return `${issuedAtSec}.${sig}`;
 }
 
 export function safeEqualStrings(a: string, b: string): boolean {
@@ -66,7 +75,27 @@ export async function isAdminSessionValid(): Promise<boolean> {
   const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) return false;
 
-  return safeEqualStrings(token, signAdminSession(password));
+  const dotIdx = token.indexOf(".");
+  if (dotIdx <= 0) return false;
+
+  const issuedAtRaw = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  const issuedAtSec = Number(issuedAtRaw);
+
+  if (!Number.isInteger(issuedAtSec) || issuedAtSec <= 0 || !sig) {
+    return false;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (
+    issuedAtSec > nowSec + 60 ||
+    nowSec - issuedAtSec > ADMIN_SESSION_MAX_AGE_SECONDS
+  ) {
+    return false;
+  }
+
+  const expectedSig = computeSessionSignature(password, issuedAtSec);
+  return safeEqualStrings(sig, expectedSig);
 }
 
 // ============================================================================
@@ -78,7 +107,6 @@ export function isSameOriginRequest(request: Request): boolean {
   const host =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
 
-  // Non-browser curl/server calls with no Origin/Referer are checked by auth/rate-limits
   if (!origin && !referer) {
     return true;
   }
@@ -194,7 +222,6 @@ function isPrivateOrLoopbackHost(hostname: string): boolean {
     return true;
   }
 
-  // IPv4 private/link-local ranges
   if (/^127\./.test(h)) return true;
   if (/^10\./.test(h)) return true;
   if (/^0\./.test(h)) return true;
@@ -230,10 +257,6 @@ export function sanitizePublicHttpUrl(
   }
 }
 
-/**
- * Validates an optional product video URL.
- * Accepts ONLY YouTube / YouTube Shorts links or safe direct .mp4 / .webm / .mov / Supabase video URLs.
- */
 export function sanitizeOptionalVideoUrl(rawUrl: unknown): string | null {
   const safeUrl = sanitizePublicHttpUrl(rawUrl);
   if (!safeUrl) return null;
@@ -243,7 +266,6 @@ export function sanitizeOptionalVideoUrl(rawUrl: unknown): string | null {
     const host = parsed.hostname.toLowerCase();
     const pathLower = parsed.pathname.toLowerCase();
 
-    // Allow YouTube watch, youtu.be, shorts, or embed URLs with strict 11-char IDs
     if (
       host === "youtu.be" ||
       host.endsWith("youtube.com") ||
@@ -262,7 +284,6 @@ export function sanitizeOptionalVideoUrl(rawUrl: unknown): string | null {
       return null;
     }
 
-    // Allow Supabase Storage product-videos URLs or direct .mp4 / .webm / .mov files
     const isSupabaseVideo =
       host.endsWith(".supabase.co") &&
       pathLower.includes(`/storage/v1/object/public/${PRODUCT_VIDEOS_BUCKET}/`);
@@ -289,12 +310,10 @@ export function verifyImageMagicBytes(
 
   const mime = declaredMime.toLowerCase();
 
-  // JPEG: FF D8 FF
   if (mime === "image/jpeg" || mime === "image/jpg") {
     return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
   }
 
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (mime === "image/png") {
     return (
       buffer[0] === 0x89 &&
@@ -308,7 +327,6 @@ export function verifyImageMagicBytes(
     );
   }
 
-  // WebP: "RIFF" + 4 bytes + "WEBP"
   if (mime === "image/webp") {
     return (
       buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
@@ -316,7 +334,6 @@ export function verifyImageMagicBytes(
     );
   }
 
-  // AVIF: "ftyp" at offset 4 + brand "avif" / "avis" / "mif1" at offset 8
   if (mime === "image/avif") {
     const boxType = buffer.subarray(4, 8).toString("ascii");
     const majorBrand = buffer.subarray(8, 12).toString("ascii");
