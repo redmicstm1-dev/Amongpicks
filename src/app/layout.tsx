@@ -1,5 +1,11 @@
+// File: src/app/layout.tsx
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from "next/font/google";
+import {
+  buildSiteGraphJsonLd,
+  getSiteUrl,
+  serializeJsonLd,
+} from "@/lib/seo/jsonld";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -23,6 +29,8 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const siteUrl = getSiteUrl();
+
 export const metadata: Metadata = {
   title: {
     default: "AmongPicks — Verified Tech & Power Gear Reviews",
@@ -30,9 +38,22 @@ export const metadata: Metadata = {
   },
   description:
     "Skip the 4,000 fake reviews. Lab-vetted power banks, GaN chargers, portable power stations, and creator desk gear for International and Nigerian shoppers.",
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
-  ),
+  metadataBase: new URL(siteUrl),
+  openGraph: {
+    type: "website",
+    siteName: "AmongPicks",
+    locale: "en_US",
+    url: siteUrl,
+    title: "AmongPicks — Verified Tech & Power Gear Reviews",
+    description:
+      "Lab-vetted power banks, GaN chargers, portable power stations, and creator desk gear for International and Nigerian shoppers.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "AmongPicks — Verified Tech & Power Gear Reviews",
+    description:
+      "Lab-vetted Tech & Power gear with direct buying links for Amazon Global and Jumia Nigeria.",
+  },
 };
 
 export default function RootLayout({
@@ -40,12 +61,18 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const siteJsonLd = buildSiteGraphJsonLd();
+
   return (
     <html
       lang="en"
       className={`${jakarta.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-canvas text-ink font-sans antialiased selection:bg-accent/15 selection:text-accent">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(siteJsonLd) }}
+        />
         {children}
       </body>
     </html>
