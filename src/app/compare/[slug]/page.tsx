@@ -15,7 +15,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { getPublishedProducts } from "@/lib/supabase/server";
+import {
+  buildBreadcrumbJsonLd,
+  buildComparisonListJsonLd,
+  serializeJsonLd,
+} from "@/lib/seo/jsonld";
 import { Footer } from "@/components/Footer";
+import { ShareButton } from "@/components/ShareButton";
 import type { Product, RegionCode } from "@/types/product";
 
 export const dynamic = "force-dynamic";
@@ -25,12 +31,11 @@ interface ComparePageProps {
 }
 
 const PERSONA_LABELS: Record<string, string> = {
-  "remote-worker": "Remote Workers",
-  "blackout-backup": "Blackout Backup",
-  "content-creator": "Content Creators",
-  traveler: "Frequent Travelers",
-  commuter: "Daily Commuters",
-  student: "Students",
+  "under-100": "Under $100 / Budget",
+  "creator-desk": "Creator Desk",
+  "home-backup": "Home Office Backup",
+  "laptop-power": "100W+ Laptop Power",
+  "travel-edc": "Travel & Daily Carry",
 };
 
 async function detectServerRegion(): Promise<RegionCode> {
@@ -59,7 +64,6 @@ function resolveComparedPair(
   const cleanSlug = decodeURIComponent(rawSlug).trim().toLowerCase();
   if (!cleanSlug.includes("-vs-")) return null;
 
-  // Exact full-slug pair scan avoids ambiguity if any slug contains hyphens
   for (const left of catalog) {
     for (const right of catalog) {
       if (left.slug === right.slug) continue;
@@ -69,7 +73,6 @@ function resolveComparedPair(
     }
   }
 
-  // Fallback split on first `-vs-`
   const vsIndex = cleanSlug.indexOf("-vs-");
   const leftSlug = cleanSlug.slice(0, vsIndex);
   const rightSlug = cleanSlug.slice(vsIndex + 4);
@@ -85,16 +88,31 @@ function resolveComparedPair(
 }
 
 function getTierDisplay(product: Product, region: RegionCode): string {
+  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
+  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
+
   if (region === "NG") {
-    return product.jumiaPriceTier ?? product.amazonPriceTier ?? "Check Live";
+    return ngTier ?? globalTier ?? "Check Live";
   }
-  return product.amazonPriceTier ?? product.jumiaPriceTier ?? "Check Live";
+  return globalTier ?? ngTier ?? "Check Live";
 }
 
 function getTierRank(product: Product, region: RegionCode): number {
-  const tier =
-    region === "NG" ? product.jumiaPriceTier : product.amazonPriceTier;
+  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
+  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
+  const tier = region === "NG" ? ngTier ?? globalTier : globalTier ?? ngTier;
   return tier ? tier.length : 99;
+}
+
+function formatStoreTiersSummary(product: Product): string {
+  const parts: string[] = [];
+  if (product.hasAmazon && product.amazonPriceTier) {
+    parts.push(`Global ${product.amazonPriceTier}`);
+  }
+  if (product.hasJumia && product.jumiaPriceTier) {
+    parts.push(`Nigeria ${product.jumiaPriceTier}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "Check Store";
 }
 
 function formatVerifiedDate(isoDate: string): string {
@@ -104,6 +122,7 @@ function formatVerifiedDate(isoDate: string): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -126,7 +145,7 @@ export async function generateMetadata({
     1
   )}★) vs ${right.title} (${right.rating.toFixed(
     1
-  )}★) across specs, pros & cons, price tiers, and live Amazon Global & Jumia Nigeria availability.`;
+  )}★) across specs, pros & cons, price tiers, and live store availability.`;
 
   return {
     title,
@@ -139,29 +158,6 @@ export async function generateMetadata({
       description,
       type: "article",
     },
-  };
-}
-
-function buildComparisonJsonLd(left: Product, right: Product) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: `${left.title} vs ${right.title} Comparison`,
-    numberOfItems: 2,
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: left.title,
-        url: `/reviews/${left.slug}`,
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: right.title,
-        url: `/reviews/${right.slug}`,
-      },
-    ],
   };
 }
 
@@ -179,13 +175,16 @@ function DualMarketBuyButtons({
     product.slug
   )}?store=jumia&src=compare_page`;
 
+  const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
+  const isJumiaPrimary = region === "NG" || !product.hasAmazon;
+
   const amazonBtn = product.hasAmazon ? (
     <a
       href={amazonHref}
       target="_blank"
-      rel="nofollow sponsored noopener"
+      rel="nofollow sponsored noopener noreferrer"
       className={
-        region === "GLOBAL"
+        isAmazonPrimary
           ? "btn-international flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold"
           : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium"
       }
@@ -199,9 +198,9 @@ function DualMarketBuyButtons({
     <a
       href={jumiaHref}
       target="_blank"
-      rel="nofollow sponsored noopener"
+      rel="nofollow sponsored noopener noreferrer"
       className={
-        region === "NG"
+        isJumiaPrimary
           ? "btn-nigeria flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold"
           : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium"
       }
@@ -245,12 +244,17 @@ export default async function CompareProductsPage({
 
   const [left, right] = pair;
 
-  // Union of all spec keys across both products
   const specKeys = Array.from(
-    new Set([...Object.keys(left.specs), ...Object.keys(right.specs)])
+    new Set([
+      ...Object.entries(left.specs)
+        .filter(([, v]) => typeof v === "string" && v.trim().length > 0)
+        .map(([k]) => k),
+      ...Object.entries(right.specs)
+        .filter(([, v]) => typeof v === "string" && v.trim().length > 0)
+        .map(([k]) => k),
+    ])
   );
 
-  // Determine clear editorial winner callouts
   const ratingWinner =
     left.rating === right.rating
       ? null
@@ -267,7 +271,6 @@ export default async function CompareProductsPage({
       ? left
       : right;
 
-  // Build other suggested matchups from catalog
   const otherMatchups: Array<[Product, Product]> = [];
   for (let i = 0; i < catalog.length && otherMatchups.length < 4; i++) {
     for (let j = i + 1; j < catalog.length && otherMatchups.length < 4; j++) {
@@ -282,25 +285,35 @@ export default async function CompareProductsPage({
     }
   }
 
-  const jsonLd = buildComparisonJsonLd(left, right);
+  const comparisonJsonLd = buildComparisonListJsonLd(left, right);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    {
+      name: `${left.brand} vs ${right.brand}`,
+      path: `/compare/${left.slug}-vs-${right.slug}`,
+    },
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
+      {/* XSS-Safe JSON-LD */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(comparisonJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
 
-      {/* Header */}
+      {/* Clean Header (No AP Badge) */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#18181B] font-mono text-xs font-bold text-white">
-              AP
-            </span>
-            <span className="font-display text-base font-bold tracking-tight text-[#18181B]">
-              AmongPicks
-            </span>
+          <Link
+            href="/"
+            className="font-display text-lg font-extrabold tracking-tight text-[#18181B] sm:text-xl"
+          >
+            Among<span className="text-[#EA580C]">Picks</span>
           </Link>
 
           <div className="flex items-center gap-3">
@@ -325,7 +338,7 @@ export default async function CompareProductsPage({
             <span className="font-semibold text-[#18181B]">
               Editorial Transparency:
             </span>{" "}
-            AmongPicks earns from qualifying Amazon Associates &amp; Jumia KOL
+            AmongPicks earns from qualifying Amazon Associates &amp; Jumia
             purchases at no extra cost to you.
           </p>
           <Link
@@ -338,17 +351,25 @@ export default async function CompareProductsPage({
 
         {/* Comparison Hero */}
         <section className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-8">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#18181B]">
-              <Scale className="h-3.5 w-3.5 text-[#EA580C]" />
-              Head-to-Head Lab Comparison
-            </span>
-            <Link
-              href={`/compare/${right.slug}-vs-${left.slug}`}
-              className="font-mono text-[11px] text-[#71717A] underline underline-offset-4 hover:text-[#18181B]"
-            >
-              Swap order
-            </Link>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#18181B]">
+                <Scale className="h-3.5 w-3.5 text-[#EA580C]" />
+                Head-to-Head Lab Comparison
+              </span>
+              <Link
+                href={`/compare/${right.slug}-vs-${left.slug}`}
+                className="font-mono text-[11px] text-[#71717A] underline underline-offset-4 hover:text-[#18181B]"
+              >
+                Swap order
+              </Link>
+            </div>
+
+            <ShareButton
+              title={`${left.title} vs ${right.title} — AmongPicks Comparison`}
+              summary="Compare lab-vetted specs, ratings, and buying options side-by-side."
+              path={`/compare/${left.slug}-vs-${right.slug}`}
+            />
           </div>
 
           <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-[#18181B] sm:text-4xl">
@@ -356,8 +377,8 @@ export default async function CompareProductsPage({
             {right.title}
           </h1>
           <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-[#52525B] sm:text-base">
-            Side-by-side breakdown of lab-verified output, real-world trade-offs,
-            and dual-market availability on Amazon Global and Jumia Nigeria.
+            Side-by-side breakdown of lab-verified output, real-world
+            trade-offs, and live availability across supported storefronts.
           </p>
 
           {/* Quick Decision Callouts */}
@@ -411,7 +432,8 @@ export default async function CompareProductsPage({
                   </span>
                   <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#18181B]">
                     <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
-                    {item.rating.toFixed(1)} ({item.reviewCount.toLocaleString()})
+                    {item.rating.toFixed(1)} (
+                    {item.reviewCount.toLocaleString()})
                   </span>
                 </div>
 
@@ -439,8 +461,7 @@ export default async function CompareProductsPage({
 
                 <div className="mt-4 flex items-center justify-between rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-2 font-mono text-xs">
                   <span className="text-[#71717A]">
-                    Global {item.amazonPriceTier ?? "—"} · Nigeria{" "}
-                    {item.jumiaPriceTier ?? "—"}
+                    {formatStoreTiersSummary(item)}
                   </span>
                   <span className="text-[#15803D]">
                     Verified {formatVerifiedDate(item.verifiedAt)}
@@ -489,8 +510,8 @@ export default async function CompareProductsPage({
                     Lab Rating
                   </td>
                   <td className="px-5 py-3.5 font-mono font-semibold text-[#18181B]">
-                    ★ {left.rating.toFixed(1)} ({left.reviewCount.toLocaleString()}{" "}
-                    reviews)
+                    ★ {left.rating.toFixed(1)} (
+                    {left.reviewCount.toLocaleString()} reviews)
                   </td>
                   <td className="px-5 py-3.5 font-mono font-semibold text-[#18181B]">
                     ★ {right.rating.toFixed(1)} (
@@ -500,22 +521,20 @@ export default async function CompareProductsPage({
 
                 <tr className="hover:bg-[#FAFAFA]">
                   <td className="px-6 py-3.5 font-mono uppercase text-[#71717A]">
-                    Global / NG Tiers
+                    Available Price Tiers
                   </td>
                   <td className="px-5 py-3.5 font-mono text-[#18181B]">
-                    {left.amazonPriceTier ?? "—"} (Amazon) ·{" "}
-                    {left.jumiaPriceTier ?? "—"} (Jumia)
+                    {formatStoreTiersSummary(left)}
                   </td>
                   <td className="px-5 py-3.5 font-mono text-[#18181B]">
-                    {right.amazonPriceTier ?? "—"} (Amazon) ·{" "}
-                    {right.jumiaPriceTier ?? "—"} (Jumia)
+                    {formatStoreTiersSummary(right)}
                   </td>
                 </tr>
 
                 {specKeys.map((key) => (
                   <tr key={key} className="hover:bg-[#FAFAFA]">
                     <td className="px-6 py-3.5 font-mono uppercase text-[#71717A]">
-                      {key.replace(/_/g, " ")}
+                      {key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim()}
                     </td>
                     <td className="px-5 py-3.5 font-mono font-medium text-[#18181B]">
                       {left.specs[key] ?? "—"}
