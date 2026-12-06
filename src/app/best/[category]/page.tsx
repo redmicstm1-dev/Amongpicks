@@ -16,6 +16,7 @@ import {
   createSupabasePublicClient,
   getProductsByCategory,
 } from "@/lib/supabase/server";
+import { buildCategoryListJsonLd, serializeJsonLd } from "@/lib/seo/jsonld";
 import { Footer } from "@/components/Footer";
 import type { Product, RegionCode } from "@/types/product";
 
@@ -55,8 +56,7 @@ const FALLBACK_CATEGORIES: Record<string, CategoryMeta> = {
     name: "GaN Chargers",
     description:
       "Compact Gallium Nitride wall chargers that consolidate laptop, tablet, and smartphone bricks into one cool-running plug.",
-    seoTitle:
-      "Best Multi-Port GaN Chargers Tested (65W–140W) | AmongPicks",
+    seoTitle: "Best Multi-Port GaN Chargers Tested (65W–140W) | AmongPicks",
     seoDescription:
       "Independent reviews of compact multi-port GaN chargers verified for sustained wattage, thermal safety, and wide 100–240V grid tolerance.",
     buyingChecklist: [
@@ -84,15 +84,15 @@ const FALLBACK_CATEGORIES: Record<string, CategoryMeta> = {
     slug: "creator-desk",
     name: "Creator Desk Gear",
     description:
-      "Desktop GaN charging hubs, surge stations, and clean power docks built to eliminate under-desk cable clutter.",
+      "Desktop GaN charging hubs, USB-C docks, and creator audio/lighting tools built to upgrade remote engineering and studio desks.",
     seoTitle:
-      "Best Creator Desk Gear & Desktop Charging Stations | AmongPicks",
+      "Best Creator Desk Gear & USB-C Hubs | AmongPicks",
     seoDescription:
-      "Minimalist desktop power hubs and USB-C charging stations vetted for creators, developers, and tidy multi-device desks.",
+      "Minimalist desktop power hubs, 100W USB-C docks, and creator audio/lighting tools vetted for remote developers and content creators.",
     buyingChecklist: [
-      "Rear-facing AC sockets keep bulky monitor and audio plugs out of sight.",
-      "Built-in surge and overvoltage protection safeguards cameras and studio interfaces.",
-      "100W USB-C PD front ports let you charge laptops without crawling under your desk.",
+      "Check 100W USB-C PD pass-through and 4K@60Hz HDMI support on multi-port hubs.",
+      "Built-in surge and overvoltage protection safeguards cameras, laptops, and audio interfaces.",
+      "Look for aluminum heat-dissipating housings for sustained all-day desk workloads.",
     ],
   },
   "audio-wearables": {
@@ -100,8 +100,7 @@ const FALLBACK_CATEGORIES: Record<string, CategoryMeta> = {
     name: "Audio & Wearables",
     description:
       "Active noise-cancelling headphones and long-battery wireless audio tuned for deep focus, travel, and noisy rooms.",
-    seoTitle:
-      "Best ANC Headphones & Focus Audio Gear | AmongPicks",
+    seoTitle: "Best ANC Headphones & Focus Audio Gear | AmongPicks",
     seoDescription:
       "Lab-checked wireless ANC headphones balancing generator/cabin noise reduction, call clarity, and battery life.",
     buyingChecklist: [
@@ -111,6 +110,20 @@ const FALLBACK_CATEGORIES: Record<string, CategoryMeta> = {
     ],
   },
 };
+
+function resolveAvailableStore(
+  product: Product,
+  region: RegionCode
+): "amazon" | "jumia" | null {
+  if (region === "NG") {
+    if (product.hasJumia) return "jumia";
+    if (product.hasAmazon) return "amazon";
+    return null;
+  }
+  if (product.hasAmazon) return "amazon";
+  if (product.hasJumia) return "jumia";
+  return null;
+}
 
 async function detectServerRegion(): Promise<RegionCode> {
   const cookieStore = await cookies();
@@ -166,7 +179,7 @@ async function getCategoryMeta(slug: string): Promise<CategoryMeta | null> {
             row.description,
           buyingChecklist: fallback?.buyingChecklist ?? [
             "Verified for sustained real-world output and thermal stability.",
-            "Checked for genuine stock availability across Amazon Global and Jumia Nigeria.",
+            "Checked for genuine stock availability on supported stores.",
             "Benchmarked for long-term value across budget and pro price tiers.",
           ],
         };
@@ -186,6 +199,7 @@ function formatVerifiedDate(isoDate: string): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 
@@ -215,22 +229,6 @@ export async function generateMetadata({
   };
 }
 
-function buildCategoryJsonLd(meta: CategoryMeta, products: Product[]) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    name: `Best ${meta.name} Tested by AmongPicks`,
-    description: meta.seoDescription,
-    numberOfItems: products.length,
-    itemListElement: products.map((product, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      name: product.title,
-      url: `/reviews/${product.slug}`,
-    })),
-  };
-}
-
 export default async function BestCategoryPage({
   params,
 }: BestCategoryPageProps) {
@@ -257,31 +255,34 @@ export default async function BestCategoryPage({
     seoDescription: "Lab-vetted Tech & Power recommendations by AmongPicks.",
     buyingChecklist: [
       "Verified for real-world performance and build reliability.",
-      "Available via Amazon Global and Jumia Nigeria.",
+      "Stocked by verified retailers.",
     ],
   };
 
-  const jsonLd = buildCategoryJsonLd(resolvedMeta, products);
+  const jsonLd = buildCategoryListJsonLd(
+    resolvedMeta.name,
+    resolvedMeta.slug,
+    resolvedMeta.seoDescription,
+    products
+  );
   const allCategoryLinks = Object.values(FALLBACK_CATEGORIES);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
-      {/* Structured Data */}
+      {/* XSS-Safe Structured Data */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
-      {/* Editorial Top Header */}
+      {/* Editorial Top Header (Clean AmongPicks wordmark) */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#18181B] font-mono text-xs font-bold text-white">
-              AP
-            </span>
-            <span className="font-display text-base font-bold tracking-tight text-[#18181B]">
-              AmongPicks
-            </span>
+          <Link
+            href="/"
+            className="font-display text-lg font-extrabold tracking-tight text-[#18181B] sm:text-xl"
+          >
+            Among<span className="text-[#EA580C]">Picks</span>
           </Link>
 
           <div className="flex items-center gap-3">
@@ -328,8 +329,8 @@ export default async function BestCategoryPage({
             <span className="font-semibold text-[#18181B]">
               Independent Buying Guide:
             </span>{" "}
-            As an Amazon Associate and Jumia KOL partner, we earn from
-            qualifying purchases at zero extra cost to you.
+            As an Amazon Associate and Jumia partner, we earn from qualifying
+            purchases at zero extra cost to you.
           </p>
           <Link
             href="/affiliate-disclosure"
@@ -359,7 +360,6 @@ export default async function BestCategoryPage({
             {resolvedMeta.description}
           </p>
 
-          {/* How We Test / Buying Checklist */}
           <div className="mt-6 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 sm:p-5">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-[#18181B]">
               What Our Lab Checks Before Recommending {resolvedMeta.name}
@@ -401,12 +401,16 @@ export default async function BestCategoryPage({
                 </thead>
                 <tbody className="divide-y divide-[#E4E4E7]">
                   {products.map((product, index) => {
-                    const firstSpec = Object.entries(product.specs)[0];
+                    const firstSpec = Object.entries(product.specs).find(
+                      ([, v]) => typeof v === "string" && v.trim().length > 0
+                    );
+                    const primaryStore = resolveAvailableStore(product, region);
                     const tier =
-                      region === "NG"
-                        ? product.jumiaPriceTier ?? product.amazonPriceTier ?? "—"
-                        : product.amazonPriceTier ?? product.jumiaPriceTier ?? "—";
-                    const primaryStore = region === "NG" ? "jumia" : "amazon";
+                      primaryStore === "jumia"
+                        ? product.jumiaPriceTier ?? "—"
+                        : primaryStore === "amazon"
+                        ? product.amazonPriceTier ?? "—"
+                        : "—";
 
                     return (
                       <tr key={product.id} className="hover:bg-[#FAFAFA]">
@@ -433,19 +437,30 @@ export default async function BestCategoryPage({
                           {tier}
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          <a
-                            href={`/go/${encodeURIComponent(
-                              product.slug
-                            )}?store=${primaryStore}&src=article`}
-                            target="_blank"
-                            rel="nofollow sponsored noopener"
-                            className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#EA580C] hover:underline"
-                          >
-                            <span>
-                              {region === "NG" ? "Buy on Jumia" : "Check Amazon"}
-                            </span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                          {primaryStore ? (
+                            <a
+                              href={`/go/${encodeURIComponent(
+                                product.slug
+                              )}?store=${primaryStore}&src=article`}
+                              target="_blank"
+                              rel="nofollow sponsored noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#EA580C] hover:underline"
+                            >
+                              <span>
+                                {primaryStore === "jumia"
+                                  ? "Buy on Jumia"
+                                  : "Check Amazon"}
+                              </span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          ) : (
+                            <Link
+                              href={`/reviews/${product.slug}`}
+                              className="font-mono text-xs text-[#52525B] hover:underline"
+                            >
+                              View Specs
+                            </Link>
+                          )}
                         </td>
                       </tr>
                     );
@@ -467,13 +482,16 @@ export default async function BestCategoryPage({
                 product.slug
               )}?store=jumia&src=article`;
 
+              const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
+              const isJumiaPrimary = region === "NG" || !product.hasAmazon;
+
               const amazonBtn = product.hasAmazon ? (
                 <a
                   href={amazonHref}
                   target="_blank"
-                  rel="nofollow sponsored noopener"
+                  rel="nofollow sponsored noopener noreferrer"
                   className={
-                    region === "GLOBAL"
+                    isAmazonPrimary
                       ? "btn-international flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold"
                       : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium"
                   }
@@ -487,9 +505,9 @@ export default async function BestCategoryPage({
                 <a
                   href={jumiaHref}
                   target="_blank"
-                  rel="nofollow sponsored noopener"
+                  rel="nofollow sponsored noopener noreferrer"
                   className={
-                    region === "NG"
+                    isJumiaPrimary
                       ? "btn-nigeria flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold"
                       : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium"
                   }
@@ -498,6 +516,20 @@ export default async function BestCategoryPage({
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                 </a>
               ) : null;
+
+              const tierBadges: string[] = [];
+              if (product.hasAmazon && product.amazonPriceTier) {
+                tierBadges.push(`Global ${product.amazonPriceTier}`);
+              }
+              if (product.hasJumia && product.jumiaPriceTier) {
+                tierBadges.push(`NG ${product.jumiaPriceTier}`);
+              }
+
+              const specEntries = Object.entries(product.specs)
+                .filter(
+                  ([, v]) => typeof v === "string" && v.trim().length > 0
+                )
+                .slice(0, 4);
 
               return (
                 <article
@@ -529,7 +561,8 @@ export default async function BestCategoryPage({
                         )}
                         <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#18181B]">
                           <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
-                          {product.rating.toFixed(1)} ({product.reviewCount.toLocaleString()})
+                          {product.rating.toFixed(1)} (
+                          {product.reviewCount.toLocaleString()})
                         </span>
                       </div>
 
@@ -574,37 +607,39 @@ export default async function BestCategoryPage({
                     </div>
                   </div>
 
-                  {/* Specs & Dual-Market Buy Column */}
+                  {/* Specs & Available Storefront Buy Column */}
                   <div className="flex flex-col justify-between rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 lg:col-span-4">
                     <div>
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
                         Lab Specifications
                       </span>
                       <dl className="mt-2 space-y-1.5">
-                        {Object.entries(product.specs)
-                          .slice(0, 4)
-                          .map(([specKey, specVal]) => (
-                            <div
-                              key={specKey}
-                              className="flex items-baseline justify-between gap-2 border-b border-[#E4E4E7] pb-1 font-mono text-[11px]"
-                            >
-                              <dt className="text-[#71717A]">
-                                {specKey.replace(/_/g, " ")}
-                              </dt>
-                              <dd className="text-right font-medium text-[#18181B]">
-                                {specVal}
-                              </dd>
-                            </div>
-                          ))}
+                        {specEntries.map(([specKey, specVal]) => (
+                          <div
+                            key={specKey}
+                            className="flex items-baseline justify-between gap-2 border-b border-[#E4E4E7] pb-1 font-mono text-[11px]"
+                          >
+                            <dt className="text-[#71717A]">
+                              {specKey
+                                .replace(/([A-Z])/g, " $1")
+                                .replace(/_/g, " ")
+                                .trim()}
+                            </dt>
+                            <dd className="text-right font-medium text-[#18181B]">
+                              {specVal}
+                            </dd>
+                          </div>
+                        ))}
                       </dl>
 
-                      <div className="mt-3 flex items-center justify-between font-mono text-xs">
-                        <span className="text-[#71717A]">Price Tiers:</span>
-                        <span className="font-semibold text-[#18181B]">
-                          Global {product.amazonPriceTier ?? "—"} · NG{" "}
-                          {product.jumiaPriceTier ?? "—"}
-                        </span>
-                      </div>
+                      {tierBadges.length > 0 && (
+                        <div className="mt-3 flex items-center justify-between font-mono text-xs">
+                          <span className="text-[#71717A]">Price Tiers:</span>
+                          <span className="font-semibold text-[#18181B]">
+                            {tierBadges.join(" · ")}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-4 space-y-2">
@@ -655,7 +690,7 @@ export default async function BestCategoryPage({
                 Compare {products[0].brand} vs {products[1].brand}
               </h2>
               <p className="mt-1 text-xs text-[#52525B]">
-                See exact wattage, capacity, weight, and dual-market value
+                See exact wattage, capacity, weight, and available store value
                 differences head-to-head.
               </p>
             </div>
