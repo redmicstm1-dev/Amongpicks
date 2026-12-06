@@ -6,8 +6,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   BarChart3,
+  Copy,
   ExternalLink,
   Globe,
   Lock,
@@ -60,6 +62,7 @@ export const metadata: Metadata = {
 interface AdminPageProps {
   searchParams: Promise<{
     edit?: string;
+    confirmDelete?: string;
     notice?: string;
     error?: string;
   }>;
@@ -84,6 +87,14 @@ interface AdminProductRecord extends Product {
   galleryUrls: string[];
   videoUrl?: string;
 }
+
+const CORE_CATEGORIES = [
+  { slug: "power-banks", label: "Power Banks" },
+  { slug: "gan-chargers", label: "GaN Chargers" },
+  { slug: "power-stations", label: "Power Stations" },
+  { slug: "creator-desk", label: "Creator Desk" },
+  { slug: "audio-wearables", label: "Audio & Wearables" },
+] as const;
 
 async function clearAdminSessionCookies() {
   const cookieStore = await cookies();
@@ -513,6 +524,99 @@ async function saveProductAction(formData: FormData) {
   );
 }
 
+async function duplicateProductAction(formData: FormData) {
+  "use server";
+  await requireAdminSession();
+
+  const supabaseAdmin = createSupabaseAdminClient();
+  if (!supabaseAdmin) {
+    redirect("/admin?error=SUPABASE_SERVICE_ROLE_KEY+missing.");
+  }
+
+  const sourceSlug = String(formData.get("slug") ?? "").trim();
+  if (!sourceSlug) {
+    redirect("/admin?error=Missing+source+product+slug+to+duplicate.");
+  }
+
+  const { data: sourceRow, error: fetchError } = await supabaseAdmin
+    .from("products")
+    .select("*")
+    .eq("slug", sourceSlug)
+    .maybeSingle();
+
+  if (fetchError || !sourceRow) {
+    redirect(
+      `/admin?error=${encodeURIComponent(
+        fetchError?.message || `Could not find product "${sourceSlug}" to clone.`
+      )}`
+    );
+  }
+
+  const suffix = Date.now().toString(36).slice(-4);
+  const baseCloneSlug = `${slugify(sourceRow.slug)}-copy`;
+  const { data: existingClone } = await supabaseAdmin
+    .from("products")
+    .select("id")
+    .eq("slug", baseCloneSlug)
+    .maybeSingle();
+
+  const clonedSlug = existingClone?.id
+    ? `${baseCloneSlug}-${suffix}`
+    : baseCloneSlug;
+
+  // Strip identity/timestamps and save clone as unpublished Draft so it can be edited safely
+  const {
+    id: _omitId,
+    created_at: _omitCreatedAt,
+    updated_at: _omitUpdatedAt,
+    ...clonableFields
+  } = sourceRow as Record<string, unknown>;
+
+  const sourceTitle = String(
+    sourceRow.name || sourceRow.title || sourceSlug
+  ).trim();
+  const clonedName = `${sourceTitle} (Copy)`;
+
+  const insertPayload: Record<string, unknown> = {
+    ...clonableFields,
+    slug: clonedSlug,
+    is_published: false,
+    is_featured: false,
+    verified_at: new Date().toISOString(),
+  };
+
+  if ("name" in clonableFields) {
+    insertPayload.name = clonedName;
+  }
+  if ("title" in clonableFields) {
+    insertPayload.title = clonedName;
+  }
+  // Avoid unique constraint collision on ASIN if present
+  if ("amazon_asin" in clonableFields) {
+    insertPayload.amazon_asin = null;
+  }
+  if ("asin" in clonableFields) {
+    insertPayload.asin = null;
+  }
+
+  const { error: insertError } = await supabaseAdmin
+    .from("products")
+    .insert(insertPayload);
+
+  if (insertError) {
+    redirect(
+      `/admin?error=${encodeURIComponent(`Duplicate failed: ${insertError.message}`)}`
+    );
+  }
+
+  revalidatePath("/admin");
+  redirect(
+    `/admin?edit=${encodeURIComponent(clonedSlug)}&notice=${encodeURIComponent(
+      `Cloned "${sourceTitle}" as Draft (${clonedSlug}). Edit details below and check Publish when ready.`
+    )}#product-form`
+  );
+}
+
 async function toggleProductFlagAction(formData: FormData) {
   "use server";
   await requireAdminSession();
@@ -601,7 +705,7 @@ async function deleteProductAction(formData: FormData) {
   revalidatePath(`/reviews/${slug}`);
   if (categorySlug) revalidatePath(`/best/${categorySlug}`);
 
-  redirect(`/admin?notice=${encodeURIComponent(`Deleted "${slug}".`)}`);
+  redirect(`/admin?notice=${encodeURIComponent(`Permanently deleted "${slug}".`)}`);
 }
 
 // ============================================================================
@@ -778,6 +882,10 @@ export default async function AdminDashboardPage({
     ? products.find((p) => p.slug === params.edit) ?? null
     : null;
 
+  const isConfirmingDelete = Boolean(
+    editingProduct && params.confirmDelete === "1"
+  );
+
   const editableProduct: AdminEditableProduct | null = editingProduct
     ? {
         id: editingProduct.id,
@@ -806,6 +914,17 @@ export default async function AdminDashboardPage({
         isFeatured: editingProduct.isFeatured,
       }
     : null;
+
+  // Category coverage counts (published items per vertical)
+  const publishedCountsByCategory = new Map<string, number>();
+  for (const product of products) {
+    if (product.isPublished) {
+      publishedCountsByCategory.set(
+        product.categorySlug,
+        (publishedCountsByCategory.get(product.categorySlug) ?? 0) + 1
+      );
+    }
+  }
 
   const sampledClicks = clicks.length;
   const amazonClicks = clicks.filter((c) => c.store === "amazon").length;
@@ -1000,7 +1119,7 @@ export default async function AdminDashboardPage({
               </form>
 
               <Link
-                href="#product-form"
+                href="/admin#product-form"
                 className="btn-international inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -1233,20 +1352,48 @@ export default async function AdminDashboardPage({
 
         {/* 3. Catalog Management Table */}
         <section className="overflow-hidden rounded-2xl border border-[#E4E4E7] bg-white">
-          <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-4">
+          <div className="flex flex-col gap-3 border-b border-[#E4E4E7] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-[#18181B]">
                 Supabase Catalog ({products.length} products)
               </h2>
               <p className="text-xs text-[#71717A]">
-                Toggle Featured / Published flags or refresh compliance
-                verification dates.
+                Toggle Featured / Published flags, clone existing picks as drafts,
+                or refresh compliance verification dates.
               </p>
+            </div>
+
+            {/* Category Coverage Strip */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CORE_CATEGORIES.map((cat) => {
+                const count = publishedCountsByCategory.get(cat.slug) ?? 0;
+                const isEmpty = count === 0;
+                return (
+                  <span
+                    key={cat.slug}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] ${
+                      isEmpty
+                        ? "border-amber-300 bg-amber-50 text-amber-800"
+                        : "border-[#E4E4E7] bg-[#FAFAFA] text-[#52525B]"
+                    }`}
+                    title={
+                      isEmpty
+                        ? `${cat.label} has 0 published picks`
+                        : `${count} published in ${cat.label}`
+                    }
+                  >
+                    <span>{cat.label}:</span>
+                    <strong className="font-semibold text-[#18181B]">
+                      {count}
+                    </strong>
+                  </span>
+                );
+              })}
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-xs">
+            <table className="w-full min-w-[880px] text-left text-xs">
               <thead className="border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
                 <tr>
                   <th className="px-5 py-3">Product</th>
@@ -1367,6 +1514,22 @@ export default async function AdminDashboardPage({
                             </button>
                           </form>
 
+                          <form action={duplicateProductAction}>
+                            <input
+                              type="hidden"
+                              name="slug"
+                              value={product.slug}
+                            />
+                            <button
+                              type="submit"
+                              title="Clone product as a new Draft"
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 font-mono text-[10px] text-[#52525B] hover:border-[#EA580C] hover:text-[#EA580C]"
+                            >
+                              <Copy className="h-3 w-3" />
+                              <span>Duplicate</span>
+                            </button>
+                          </form>
+
                           <Link
                             href={`/admin?edit=${encodeURIComponent(
                               product.slug
@@ -1424,32 +1587,74 @@ export default async function AdminDashboardPage({
             </div>
 
             {editingProduct && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href="/admin#product-form"
                   className="rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 font-mono text-xs text-[#52525B] hover:text-[#18181B]"
                 >
                   Cancel Edit
                 </Link>
-                <form action={deleteProductAction}>
+
+                <form action={duplicateProductAction}>
                   <input
                     type="hidden"
                     name="slug"
                     value={editingProduct.slug}
                   />
-                  <input
-                    type="hidden"
-                    name="category_slug"
-                    value={editingProduct.categorySlug}
-                  />
                   <button
                     type="submit"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 font-mono text-xs font-medium text-[#18181B] hover:border-[#EA580C] hover:text-[#EA580C]"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Duplicate</span>
+                  </button>
+                </form>
+
+                {!isConfirmingDelete ? (
+                  <Link
+                    href={`/admin?edit=${encodeURIComponent(
+                      editingProduct.slug
+                    )}&confirmDelete=1#product-form`}
                     className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 font-mono text-xs font-medium text-red-700 hover:bg-red-100"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Delete</span>
-                  </button>
-                </form>
+                  </Link>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1.5">
+                    <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-red-800">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      <span>Delete permanently?</span>
+                    </span>
+                    <form action={deleteProductAction}>
+                      <input
+                        type="hidden"
+                        name="slug"
+                        value={editingProduct.slug}
+                      />
+                      <input
+                        type="hidden"
+                        name="category_slug"
+                        value={editingProduct.categorySlug}
+                      />
+                      <button
+                        type="submit"
+                        className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 font-mono text-[11px] font-semibold text-white hover:bg-red-700"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>Confirm Delete</span>
+                      </button>
+                    </form>
+                    <Link
+                      href={`/admin?edit=${encodeURIComponent(
+                        editingProduct.slug
+                      )}#product-form`}
+                      className="rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-[#52525B] hover:text-[#18181B]"
+                    >
+                      Keep
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
           </div>
