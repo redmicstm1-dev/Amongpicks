@@ -1,7 +1,7 @@
 // File: src/components/AdminProductForm.tsx
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import {
   ImagePlus,
   Loader2,
@@ -94,7 +94,6 @@ async function uploadVideoViaSignedUrl(file: File): Promise<string> {
     throw new Error("Video must be 30 MB or smaller.");
   }
 
-  // 1. Request short-lived signed upload URL from protected server route
   const signRes = await fetch("/api/admin/upload", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -115,7 +114,6 @@ async function uploadVideoViaSignedUrl(file: File): Promise<string> {
     throw new Error(signData.error || "Failed to initialize video upload.");
   }
 
-  // 2. Upload directly to Supabase Storage (bypasses Vercel's 4.5 MB body limit)
   const putRes = await fetch(signData.signedUrl, {
     method: "PUT",
     headers: {
@@ -148,10 +146,16 @@ export function AdminProductForm({
   const [galleryUrlInput, setGalleryUrlInput] = useState("");
   const [videoUrl, setVideoUrl] = useState(editingProduct?.videoUrl ?? "");
 
+  const [amazonUrl, setAmazonUrl] = useState(editingProduct?.amazonUrl ?? "");
+  const [amazonAsin, setAmazonAsin] = useState(
+    editingProduct?.amazonAsin ?? ""
+  );
+  const [jumiaUrl, setJumiaUrl] = useState(editingProduct?.jumiaUrl ?? "");
+
   const [isUploadingPrimary, setIsUploadingPrimary] = useState(false);
   const [isUploadingGallery, setIsUploadingGallery] = useState(false);
   const [isUploadingVideo, setIsUploadingVideo] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleTitleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const nextTitle = e.target.value;
@@ -177,13 +181,13 @@ export function AdminProductForm({
     e.target.value = "";
     if (!file) return;
 
-    setUploadError(null);
+    setFormError(null);
     setIsUploadingPrimary(true);
     try {
       const uploadedUrl = await uploadImageFile(file);
       setImageUrl(uploadedUrl);
     } catch (err) {
-      setUploadError(
+      setFormError(
         err instanceof Error ? err.message : "Failed to upload primary image."
       );
     } finally {
@@ -196,7 +200,7 @@ export function AdminProductForm({
     e.target.value = "";
     if (files.length === 0) return;
 
-    setUploadError(null);
+    setFormError(null);
     setIsUploadingGallery(true);
     try {
       const uploaded = await Promise.all(files.map((f) => uploadImageFile(f)));
@@ -208,7 +212,7 @@ export function AdminProductForm({
         return merged;
       });
     } catch (err) {
-      setUploadError(
+      setFormError(
         err instanceof Error ? err.message : "Failed to upload gallery image."
       );
     } finally {
@@ -221,13 +225,13 @@ export function AdminProductForm({
     e.target.value = "";
     if (!file) return;
 
-    setUploadError(null);
+    setFormError(null);
     setIsUploadingVideo(true);
     try {
       const uploadedVideoUrl = await uploadVideoViaSignedUrl(file);
       setVideoUrl(uploadedVideoUrl);
     } catch (err) {
-      setUploadError(
+      setFormError(
         err instanceof Error ? err.message : "Failed to upload product video."
       );
     } finally {
@@ -239,10 +243,10 @@ export function AdminProductForm({
     const trimmed = galleryUrlInput.trim();
     if (!trimmed) return;
     if (!/^https?:\/\//i.test(trimmed)) {
-      setUploadError("Gallery URL must start with http:// or https://");
+      setFormError("Gallery URL must start with http:// or https://");
       return;
     }
-    setUploadError(null);
+    setFormError(null);
     setGalleryUrls((prev) =>
       prev.includes(trimmed) ? prev : [...prev, trimmed]
     );
@@ -265,11 +269,29 @@ export function AdminProductForm({
     });
   };
 
+  const handleFormSubmit = (e: FormEvent<HTMLFormElement>) => {
+    const hasAmazonStore = Boolean(amazonUrl.trim() || amazonAsin.trim());
+    const hasJumiaStore = Boolean(jumiaUrl.trim());
+
+    if (!hasAmazonStore && !hasJumiaStore) {
+      e.preventDefault();
+      setFormError(
+        "Please supply at least one storefront link (either Amazon URL/ASIN or Jumia URL)."
+      );
+      return;
+    }
+    setFormError(null);
+  };
+
   const isAnyUploadActive =
     isUploadingPrimary || isUploadingGallery || isUploadingVideo;
 
   return (
-    <form action={saveAction} className="mt-6 space-y-6">
+    <form
+      action={saveAction}
+      onSubmit={handleFormSubmit}
+      className="mt-6 space-y-6"
+    >
       <input
         type="hidden"
         name="original_slug"
@@ -281,9 +303,9 @@ export function AdminProductForm({
         value={JSON.stringify(galleryUrls)}
       />
 
-      {uploadError && (
+      {formError && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
-          {uploadError}
+          {formError}
         </div>
       )}
 
@@ -430,8 +452,9 @@ export function AdminProductForm({
           </label>
           <input
             name="amazon_asin"
-            defaultValue={editingProduct?.amazonAsin ?? ""}
-            placeholder="B0BYN8WS9C"
+            value={amazonAsin}
+            onChange={(e) => setAmazonAsin(e.target.value)}
+            placeholder="B0BYN8WS9C (leave blank if Jumia-only)"
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -439,7 +462,6 @@ export function AdminProductForm({
 
       {/* Row 2: Primary Image, Multi-Image Gallery & Optional Product Video */}
       <div className="space-y-4 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 sm:p-5">
-        {/* Primary Image */}
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block font-mono text-[11px] font-semibold uppercase text-[#18181B]">
@@ -584,7 +606,7 @@ export function AdminProductForm({
           )}
         </div>
 
-        {/* Optional Product Video (YouTube URL OR Direct Signed Upload) */}
+        {/* Optional Product Video */}
         <div className="border-t border-[#E4E4E7] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -643,35 +665,41 @@ export function AdminProductForm({
         </div>
       </div>
 
-      {/* Row 3: Dual-Market Storefront URLs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-            Amazon Base URL * (Tag injected automatically by /go/[slug])
-          </label>
-          <input
-            name="amazon_url"
-            type="url"
-            required
-            defaultValue={editingProduct?.amazonUrl ?? ""}
-            placeholder="https://www.amazon.com/dp/B0BYN8WS9C"
-            className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-          />
-        </div>
+      {/* Row 3: Dual-Market Storefront URLs (Supply at least one — missing store stays hidden) */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
+              Amazon Base URL (Leave blank to hide Amazon button)
+            </label>
+            <input
+              name="amazon_url"
+              type="url"
+              value={amazonUrl}
+              onChange={(e) => setAmazonUrl(e.target.value)}
+              placeholder="https://www.amazon.com/dp/B0BYN8WS9C"
+              className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
+            />
+          </div>
 
-        <div>
-          <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-            Jumia / JForce Tracking URL *
-          </label>
-          <input
-            name="jumia_url"
-            type="url"
-            required
-            defaultValue={editingProduct?.jumiaUrl ?? ""}
-            placeholder="https://www.jumia.com.ng/..."
-            className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-          />
+          <div>
+            <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
+              Jumia / JForce URL (Leave blank to hide Jumia button)
+            </label>
+            <input
+              name="jumia_url"
+              type="url"
+              value={jumiaUrl}
+              onChange={(e) => setJumiaUrl(e.target.value)}
+              placeholder="https://www.jumia.com.ng/..."
+              className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
+            />
+          </div>
         </div>
+        <p className="font-mono text-[11px] text-[#71717A]">
+          At least one store link is required. Only buttons for supplied stores
+          appear on the storefront.
+        </p>
       </div>
 
       {/* Row 4: Editorial Copy */}
