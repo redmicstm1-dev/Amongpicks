@@ -153,10 +153,19 @@ export async function generateMetadata({
   }
 
   const categoryName = formatCategoryName(product.categorySlug);
+  const storeList = [
+    product.hasAmazon ? "Amazon" : null,
+    product.hasJumia ? "Jumia" : null,
+  ]
+    .filter(Boolean)
+    .join(" & ");
+
   const title = `${product.title} Review (${product.rating.toFixed(
     1
-  )}★) — Global & Nigeria Buying Guide | AmongPicks`;
-  const description = `${product.editorialSummary} Tested specs, pros & cons, and live Amazon & Jumia availability in ${categoryName}.`;
+  )}★) — Buying Guide | AmongPicks`;
+  const description = `${product.editorialSummary} Tested specs, pros & cons${
+    storeList ? `, and live ${storeList} availability` : ""
+  } in ${categoryName}.`;
 
   return {
     title,
@@ -218,13 +227,17 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
     product.slug
   )}?store=jumia&src=article`;
 
+  const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
+  const isJumiaPrimary = region === "NG" || !product.hasAmazon;
+  const hasBothStores = product.hasAmazon && product.hasJumia;
+
   const amazonCta = product.hasAmazon ? (
     <a
       href={amazonHref}
       target="_blank"
       rel="nofollow sponsored noopener noreferrer"
       className={
-        region === "GLOBAL"
+        isAmazonPrimary
           ? "btn-international flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold"
           : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium"
       }
@@ -240,7 +253,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
       target="_blank"
       rel="nofollow sponsored noopener noreferrer"
       className={
-        region === "NG"
+        isJumiaPrimary
           ? "btn-nigeria flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold"
           : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium"
       }
@@ -346,7 +359,6 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
 
         {/* Above-the-Fold Studio Hero Grid */}
         <section className="grid grid-cols-1 gap-8 rounded-2xl border border-[#E4E4E7] bg-white p-5 sm:p-8 lg:grid-cols-12">
-          {/* Interactive Multi-Image + Optional Video Gallery */}
           <div className="lg:col-span-5">
             <ProductImageGallery
               images={allImages}
@@ -356,7 +368,6 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             />
           </div>
 
-          {/* Editorial Verdict & Dual-Market Buy Box */}
           <div className="flex flex-col justify-between lg:col-span-7">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -402,28 +413,38 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 {product.editorialSummary}
               </p>
 
-              {/* Price Tiers (Policy-Compliant — No Static Prices) */}
-              <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3.5">
-                <div>
-                  <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                    Global Tier (Amazon)
-                  </span>
-                  <span className="mt-0.5 block font-mono text-sm font-bold text-[#18181B]">
-                    {product.amazonPriceTier ?? "Check Live"}
-                  </span>
+              {/* Price Tiers: Show ONLY for store(s) actually supplied */}
+              {(product.hasAmazon || product.hasJumia) && (
+                <div
+                  className={`mt-5 grid gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3.5 ${
+                    hasBothStores ? "grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
+                  {product.hasAmazon && (
+                    <div>
+                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                        Global Tier (Amazon)
+                      </span>
+                      <span className="mt-0.5 block font-mono text-sm font-bold text-[#18181B]">
+                        {product.amazonPriceTier ?? "Check Live"}
+                      </span>
+                    </div>
+                  )}
+                  {product.hasJumia && (
+                    <div>
+                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                        Nigeria Tier (Jumia)
+                      </span>
+                      <span className="mt-0.5 block font-mono text-sm font-bold text-[#18181B]">
+                        {product.jumiaPriceTier ?? "Check Live"}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                    Nigeria Tier (Jumia)
-                  </span>
-                  <span className="mt-0.5 block font-mono text-sm font-bold text-[#18181B]">
-                    {product.jumiaPriceTier ?? "Check Live"}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
 
-            {/* Dual-Market Explicit Direct CTAs */}
+            {/* Available Storefront Direct CTAs */}
             <div className="mt-6 space-y-2.5">
               {region === "NG" ? (
                 <>
@@ -446,7 +467,6 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
 
         {/* Detailed Lab Notes + Pros & Cons */}
         <section className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Left Column: Lab Testing & Technical Specs */}
           <div className="space-y-8 lg:col-span-7">
             <article className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-7">
               <h2 className="font-display text-lg font-bold text-[#18181B]">
@@ -512,7 +532,6 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             </div>
           </div>
 
-          {/* Right Column: Pros, Cons & Head-to-Head Compare Links */}
           <aside className="space-y-6 lg:col-span-5">
             <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6">
               <h2 className="font-display text-base font-bold text-[#18181B]">
@@ -550,7 +569,6 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
               )}
             </div>
 
-            {/* Programmatic Compare & Category Links */}
             {alternatives.length > 0 && (
               <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6">
                 <div className="flex items-center justify-between">
@@ -566,35 +584,41 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 </div>
 
                 <div className="mt-3.5 space-y-2.5">
-                  {alternatives.map((alt) => (
-                    <div
-                      key={alt.slug}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3"
-                    >
-                      <div className="min-w-0">
-                        <Link
-                          href={`/reviews/${alt.slug}`}
-                          className="block truncate font-display text-xs font-semibold text-[#18181B] hover:underline"
-                        >
-                          {alt.title}
-                        </Link>
-                        <span className="font-mono text-[11px] text-[#71717A]">
-                          ★ {alt.rating.toFixed(1)} ·{" "}
-                          {region === "NG"
-                            ? alt.jumiaPriceTier ?? alt.amazonPriceTier ?? "—"
-                            : alt.amazonPriceTier ?? alt.jumiaPriceTier ?? "—"}
-                        </span>
-                      </div>
+                  {alternatives.map((alt) => {
+                    const altTier =
+                      region === "NG"
+                        ? (alt.hasJumia ? alt.jumiaPriceTier : undefined) ??
+                          (alt.hasAmazon ? alt.amazonPriceTier : undefined)
+                        : (alt.hasAmazon ? alt.amazonPriceTier : undefined) ??
+                          (alt.hasJumia ? alt.jumiaPriceTier : undefined);
 
-                      <Link
-                        href={`/compare/${product.slug}-vs-${alt.slug}`}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#18181B] transition-colors hover:border-[#18181B]"
+                    return (
+                      <div
+                        key={alt.slug}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3"
                       >
-                        <span>vs</span>
-                        <ArrowRight className="h-3 w-3" />
-                      </Link>
-                    </div>
-                  ))}
+                        <div className="min-w-0">
+                          <Link
+                            href={`/reviews/${alt.slug}`}
+                            className="block truncate font-display text-xs font-semibold text-[#18181B] hover:underline"
+                          >
+                            {alt.title}
+                          </Link>
+                          <span className="font-mono text-[11px] text-[#71717A]">
+                            ★ {alt.rating.toFixed(1)} · {altTier ?? "Check Live"}
+                          </span>
+                        </div>
+
+                        <Link
+                          href={`/compare/${product.slug}-vs-${alt.slug}`}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#18181B] transition-colors hover:border-[#18181B]"
+                        >
+                          <span>vs</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
