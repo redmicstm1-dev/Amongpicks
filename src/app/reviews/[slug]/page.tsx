@@ -29,6 +29,7 @@ import {
 } from "@/lib/seo/jsonld";
 import { Footer } from "@/components/Footer";
 import { ProductImageGallery } from "@/components/ProductImageGallery";
+import { ShareButton } from "@/components/ShareButton";
 import type { RegionCode } from "@/types/product";
 
 export const dynamic = "force-dynamic";
@@ -370,20 +371,28 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
 
           <div className="flex flex-col justify-between lg:col-span-7">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                {product.verdictBadge && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#18181B] bg-[#18181B] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-white">
-                    <Sparkles className="h-3 w-3 text-[#EA580C]" />
-                    {product.verdictBadge}
-                  </span>
-                )}
-                <span className="spec-badge">{product.brand}</span>
-                <Link
-                  href={`/best/${product.categorySlug}`}
-                  className="spec-badge hover:border-[#18181B]"
-                >
-                  {categoryName}
-                </Link>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {product.verdictBadge && (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#18181B] bg-[#18181B] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-white">
+                      <Sparkles className="h-3 w-3 text-[#EA580C]" />
+                      {product.verdictBadge}
+                    </span>
+                  )}
+                  <span className="spec-badge">{product.brand}</span>
+                  <Link
+                    href={`/best/${product.categorySlug}`}
+                    className="spec-badge hover:border-[#18181B]"
+                  >
+                    {categoryName}
+                  </Link>
+                </div>
+
+                <ShareButton
+                  title={`${product.title} Review — AmongPicks`}
+                  summary={product.editorialSummary}
+                  path={`/reviews/${product.slug}`}
+                />
               </div>
 
               <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-[#18181B] sm:text-3xl">
