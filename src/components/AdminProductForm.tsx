@@ -41,6 +41,7 @@ export interface AdminEditableProduct {
 
 interface AdminProductFormProps {
   editingProduct: AdminEditableProduct | null;
+  isDuplicateMode?: boolean;
   saveAction: (formData: FormData) => Promise<void>;
 }
 
@@ -131,13 +132,27 @@ async function uploadVideoViaSignedUrl(file: File): Promise<string> {
 
 export function AdminProductForm({
   editingProduct,
+  isDuplicateMode = false,
   saveAction,
 }: AdminProductFormProps) {
-  const [title, setTitle] = useState(editingProduct?.title ?? "");
-  const [slug, setSlug] = useState(editingProduct?.slug ?? "");
-  const [slugManuallyEdited, setSlugManuallyEdited] = useState(
-    Boolean(editingProduct)
-  );
+  const isUpdatingExisting = Boolean(editingProduct && !isDuplicateMode);
+
+  const initialTitle = editingProduct
+    ? isDuplicateMode
+      ? `${editingProduct.title} (Copy)`
+      : editingProduct.title
+    : "";
+
+  const initialSlug = editingProduct
+    ? isDuplicateMode
+      ? slugifyTitle(`${editingProduct.title}-copy`)
+      : editingProduct.slug
+    : "";
+
+  const [title, setTitle] = useState(initialTitle);
+  const [slug, setSlug] = useState(initialSlug);
+  const [slugManuallyEdited, setSlugManuallyEdited] =
+    useState(isUpdatingExisting);
 
   const [imageUrl, setImageUrl] = useState(editingProduct?.imageUrl ?? "");
   const [galleryUrls, setGalleryUrls] = useState<string[]>(
@@ -295,7 +310,7 @@ export function AdminProductForm({
       <input
         type="hidden"
         name="original_slug"
-        value={editingProduct?.slug ?? ""}
+        value={isUpdatingExisting ? editingProduct?.slug ?? "" : ""}
       />
       <input
         type="hidden"
@@ -665,7 +680,7 @@ export function AdminProductForm({
         </div>
       </div>
 
-      {/* Row 3: Dual-Market Storefront URLs (Supply at least one — missing store stays hidden) */}
+      {/* Row 3: Dual-Market Storefront URLs */}
       <div className="space-y-2">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -826,7 +841,7 @@ export function AdminProductForm({
           disabled={isAnyUploadActive}
           className="btn-nigeria px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
         >
-          {editingProduct ? "Update Product" : "Publish Product"}
+          {isUpdatingExisting ? "Update Product" : "Publish Product"}
         </button>
       </div>
     </form>
