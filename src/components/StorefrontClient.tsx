@@ -1,7 +1,7 @@
 // File: src/components/StorefrontClient.tsx
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, PackageSearch, Sparkles } from "lucide-react";
 import {
@@ -21,9 +21,20 @@ import { MobileBottomBar } from "./MobileBottomBar";
 import { Footer } from "./Footer";
 import { AiConciergeDrawer } from "./AiConciergeDrawer";
 
+export interface InitialStorefrontFilters {
+  query?: string;
+  category?: string;
+  persona?: PersonaTag;
+  priceTier?: PriceTierFilter;
+  minRating45?: boolean;
+  badge?: BadgeFilter;
+  sortBy?: SortOption;
+}
+
 interface StorefrontClientProps {
   initialProducts: Product[];
   initialRegion: RegionCode;
+  initialFilters?: InitialStorefrontFilters;
 }
 
 const CATEGORY_TITLES: Record<string, string> = {
@@ -34,19 +45,43 @@ const CATEGORY_TITLES: Record<string, string> = {
   "audio-wearables": "Audio & Wearables",
 };
 
+function getEffectivePriceTier(
+  product: Product,
+  region: RegionCode
+): string | undefined {
+  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
+  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
+  return region === "NG" ? ngTier ?? globalTier : globalTier ?? ngTier;
+}
+
 export function StorefrontClient({
   initialProducts,
   initialRegion,
+  initialFilters,
 }: StorefrontClientProps) {
-  // Region & Multi-Faceted Filter States
+  // Region & Multi-Faceted Filter States (Hydrated from SSR URL params when present)
   const [activeRegion, setActiveRegion] = useState<RegionCode>(initialRegion);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
-  const [activePersona, setActivePersona] = useState<PersonaTag>("all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [priceTier, setPriceTier] = useState<PriceTierFilter>("all");
-  const [minRating45, setMinRating45] = useState<boolean>(false);
-  const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>("all");
-  const [sortBy, setSortBy] = useState<SortOption>("featured");
+  const [activeCategory, setActiveCategory] = useState<string>(
+    initialFilters?.category || "all"
+  );
+  const [activePersona, setActivePersona] = useState<PersonaTag>(
+    initialFilters?.persona || "all"
+  );
+  const [searchQuery, setSearchQuery] = useState<string>(
+    initialFilters?.query || ""
+  );
+  const [priceTier, setPriceTier] = useState<PriceTierFilter>(
+    initialFilters?.priceTier || "all"
+  );
+  const [minRating45, setMinRating45] = useState<boolean>(
+    Boolean(initialFilters?.minRating45)
+  );
+  const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>(
+    initialFilters?.badge || "all"
+  );
+  const [sortBy, setSortBy] = useState<SortOption>(
+    initialFilters?.sortBy || "featured"
+  );
 
   // Side-by-Side Comparison Drawer State (Max 3 products)
   const [compareItems, setCompareItems] = useState<Product[]>([]);
@@ -55,6 +90,38 @@ export function StorefrontClient({
   // AI Concierge Slide-Over Drawer State
   const [isAiOpen, setIsAiOpen] = useState<boolean>(false);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
+
+  // Sync non-default filters cleanly to URL query params for Back-button & share support
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams();
+      const trimmedQ = searchQuery.trim();
+      if (trimmedQ) params.set("q", trimmedQ);
+      if (activeCategory !== "all") params.set("category", activeCategory);
+      if (activePersona !== "all") params.set("persona", activePersona);
+      if (priceTier !== "all") params.set("tier", priceTier);
+      if (minRating45) params.set("rating", "45");
+      if (badgeFilter !== "all") params.set("badge", badgeFilter);
+      if (sortBy !== "featured") params.set("sort", sortBy);
+
+      const qs = params.toString();
+      const nextUrl = qs ? `/?${qs}` : "/";
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (nextUrl !== currentUrl) {
+        window.history.replaceState(null, "", nextUrl);
+      }
+    } catch {
+      // Ignore history errors in restricted browser environments
+    }
+  }, [
+    searchQuery,
+    activeCategory,
+    activePersona,
+    priceTier,
+    minRating45,
+    badgeFilter,
+    sortBy,
+  ]);
 
   // Persist manual region choice for 30 days via cookie
   const handleRegionChange = (region: RegionCode) => {
@@ -110,10 +177,7 @@ export function StorefrontClient({
         return false;
       }
       if (priceTier !== "all") {
-        const tierString =
-          activeRegion === "NG"
-            ? product.jumiaPriceTier ?? product.amazonPriceTier
-            : product.amazonPriceTier ?? product.jumiaPriceTier;
+        const tierString = getEffectivePriceTier(product, activeRegion);
         const level = tierString ? tierString.length : 0;
         if (priceTier === "budget" && level !== 1) return false;
         if (priceTier === "mid" && level !== 2) return false;
@@ -144,14 +208,8 @@ export function StorefrontClient({
       if (sortBy === "rating-desc") return b.rating - a.rating;
       if (sortBy === "reviews-desc") return b.reviewCount - a.reviewCount;
       if (sortBy === "tier-asc") {
-        const aLen =
-          (activeRegion === "NG"
-            ? (a.jumiaPriceTier ?? a.amazonPriceTier)?.length
-            : (a.amazonPriceTier ?? a.jumiaPriceTier)?.length) || 99;
-        const bLen =
-          (activeRegion === "NG"
-            ? (b.jumiaPriceTier ?? b.amazonPriceTier)?.length
-            : (b.amazonPriceTier ?? b.jumiaPriceTier)?.length) || 99;
+        const aLen = getEffectivePriceTier(a, activeRegion)?.length || 99;
+        const bLen = getEffectivePriceTier(b, activeRegion)?.length || 99;
         return aLen - bLen;
       }
       if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
