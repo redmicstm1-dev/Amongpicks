@@ -89,7 +89,6 @@ async function clearAdminSessionCookies() {
   const cookieStore = await cookies();
   const isProd = process.env.NODE_ENV === "production";
 
-  // Set each cookie name ONCE so Next.js ResponseCookies Map never overwrites `path: "/"`
   cookieStore.set(ADMIN_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
@@ -352,18 +351,36 @@ async function saveProductAction(formData: FormData) {
   const reviewBodyInput = String(formData.get("review_body") ?? "").trim();
 
   const imageUrl = sanitizePublicHttpUrl(formData.get("image_url"));
-  const amazonUrl = sanitizePublicHttpUrl(formData.get("amazon_url"));
-  const jumiaUrl = sanitizePublicHttpUrl(formData.get("jumia_url"));
-
   if (!slug || !name || !brand || !categorySlug || !imageUrl) {
     redirect(
       "/admin?error=Valid+Title,+Brand,+Category,+and+http(s)+Primary+Image+are+required."
     );
   }
 
-  if (!amazonUrl || !jumiaUrl) {
+  const amazonAsin = String(formData.get("amazon_asin") ?? "").trim() || null;
+  const rawAmazonInput = String(formData.get("amazon_url") ?? "").trim();
+  const rawJumiaInput = String(formData.get("jumia_url") ?? "").trim();
+
+  let amazonUrl: string | null = null;
+  if (rawAmazonInput) {
+    amazonUrl = sanitizePublicHttpUrl(rawAmazonInput);
+    if (!amazonUrl) {
+      redirect("/admin?error=Amazon+URL+must+be+a+valid+http(s)+URL.");
+    }
+  }
+
+  let jumiaUrl: string | null = null;
+  if (rawJumiaInput) {
+    jumiaUrl = sanitizePublicHttpUrl(rawJumiaInput);
+    if (!jumiaUrl) {
+      redirect("/admin?error=Jumia+URL+must+be+a+valid+http(s)+URL.");
+    }
+  }
+
+  // Require at least one store destination
+  if (!amazonUrl && !amazonAsin && !jumiaUrl) {
     redirect(
-      "/admin?error=Valid+http(s)+Amazon+URL+and+Jumia+URL+are+required."
+      "/admin?error=Please+provide+at+least+one+storefront+link+(Amazon+URL/ASIN+or+Jumia+URL)."
     );
   }
 
@@ -395,8 +412,6 @@ async function saveProductAction(formData: FormData) {
   ).trim();
   const priceTierNg = String(formData.get("price_tier_ng") ?? "₦₦").trim();
 
-  const amazonAsin = String(formData.get("amazon_asin") ?? "").trim() || null;
-
   const pros = parseLines(formData.get("pros"));
   const cons = parseLines(formData.get("cons"));
   const personaTags = parseCommaList(formData.get("persona_tags"));
@@ -405,6 +420,46 @@ async function saveProductAction(formData: FormData) {
   const isFeatured = formData.get("is_featured") === "on";
   const isPublished = formData.get("is_published") === "on";
 
+  const hasGlobal = Boolean(amazonUrl || amazonAsin);
+  const hasNg = Boolean(jumiaUrl);
+
+  const basePayload = {
+    slug,
+    name,
+    brand,
+    category_slug: categorySlug,
+    verdict_badge: verdictBadge,
+    tagline: taglineInput || editorialSummary.slice(0, 140) || name,
+    editorial_summary: editorialSummary || taglineInput || name,
+    review_body: reviewBodyInput || editorialSummary || name,
+    image_url: imageUrl,
+    gallery_urls: galleryUrls,
+    video_url: safeVideoUrl,
+    rating,
+    review_count: reviewCount,
+    price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
+      ? priceTierGlobal
+      : "$$",
+    price_tier_ng: ["₦", "₦₦", "₦₦₦"].includes(priceTierNg)
+      ? priceTierNg
+      : "₦₦",
+    amazon_asin: amazonAsin,
+    amazon_url: amazonUrl,
+    jumia_url: jumiaUrl,
+    available_global: hasGlobal,
+    available_ng: hasNg,
+    specs,
+    pros:
+      pros.length > 0
+        ? pros
+        : ["Lab-vetted performance and verified regional availability"],
+    cons,
+    persona_tags: personaTags,
+    is_featured: isFeatured,
+    is_published: isPublished,
+    verified_at: new Date().toISOString(),
+  };
+
   if (originalSlug) {
     const { data: existing } = await supabaseAdmin
       .from("products")
@@ -412,54 +467,17 @@ async function saveProductAction(formData: FormData) {
       .eq("slug", originalSlug)
       .maybeSingle();
 
-    const payload = {
-      slug,
-      name,
-      brand,
-      category_slug: categorySlug,
-      verdict_badge: verdictBadge,
-      tagline: taglineInput || editorialSummary.slice(0, 140) || name,
-      editorial_summary: editorialSummary || taglineInput || name,
-      review_body: reviewBodyInput || editorialSummary || name,
-      image_url: imageUrl,
-      gallery_urls: galleryUrls,
-      video_url: safeVideoUrl,
-      rating,
-      review_count: reviewCount,
-      price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
-        ? priceTierGlobal
-        : "$$",
-      price_tier_ng: ["₦", "₦₦", "₦₦₦"].includes(priceTierNg)
-        ? priceTierNg
-        : "₦₦",
-      amazon_asin: amazonAsin,
-      amazon_url: amazonUrl,
-      jumia_url: jumiaUrl,
-      available_global: Boolean(amazonUrl),
-      available_ng: Boolean(jumiaUrl),
-      specs,
-      pros:
-        pros.length > 0
-          ? pros
-          : ["Lab-vetted performance and verified regional availability"],
-      cons,
-      persona_tags: personaTags,
-      is_featured: isFeatured,
-      is_published: isPublished,
-      verified_at: new Date().toISOString(),
-    };
-
     if (existing?.id) {
       const { error } = await supabaseAdmin
         .from("products")
-        .update(payload)
+        .update(basePayload)
         .eq("id", existing.id);
 
       if (error) {
         redirect(`/admin?error=${encodeURIComponent(error.message)}`);
       }
     } else {
-      const { error } = await supabaseAdmin.from("products").insert(payload);
+      const { error } = await supabaseAdmin.from("products").insert(basePayload);
       if (error) {
         redirect(`/admin?error=${encodeURIComponent(error.message)}`);
       }
@@ -475,44 +493,9 @@ async function saveProductAction(formData: FormData) {
       slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
     }
 
-    const payload = {
-      slug,
-      name,
-      brand,
-      category_slug: categorySlug,
-      verdict_badge: verdictBadge,
-      tagline: taglineInput || editorialSummary.slice(0, 140) || name,
-      editorial_summary: editorialSummary || taglineInput || name,
-      review_body: reviewBodyInput || editorialSummary || name,
-      image_url: imageUrl,
-      gallery_urls: galleryUrls,
-      video_url: safeVideoUrl,
-      rating,
-      review_count: reviewCount,
-      price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
-        ? priceTierGlobal
-        : "$$",
-      price_tier_ng: ["₦", "₦₦", "₦₦₦"].includes(priceTierNg)
-        ? priceTierNg
-        : "₦₦",
-      amazon_asin: amazonAsin,
-      amazon_url: amazonUrl,
-      jumia_url: jumiaUrl,
-      available_global: Boolean(amazonUrl),
-      available_ng: Boolean(jumiaUrl),
-      specs,
-      pros:
-        pros.length > 0
-          ? pros
-          : ["Lab-vetted performance and verified regional availability"],
-      cons,
-      persona_tags: personaTags,
-      is_featured: isFeatured,
-      is_published: isPublished,
-      verified_at: new Date().toISOString(),
-    };
-
-    const { error } = await supabaseAdmin.from("products").insert(payload);
+    const { error } = await supabaseAdmin
+      .from("products")
+      .insert({ ...basePayload, slug });
     if (error) {
       redirect(`/admin?error=${encodeURIComponent(error.message)}`);
     }
@@ -622,7 +605,7 @@ async function deleteProductAction(formData: FormData) {
 }
 
 // ============================================================================
-// DATA FETCHERS (Admin Service-Role Queries with Full Error Reporting)
+// DATA FETCHERS
 // ============================================================================
 async function loadAdminDashboardData() {
   const supabaseAdmin = createSupabaseAdminClient();
@@ -1304,8 +1287,9 @@ export default async function AdminDashboardPage({
                         {product.categorySlug}
                       </td>
                       <td className="px-3 py-3 font-mono text-[#18181B]">
-                        {product.amazonPriceTier ?? "—"} /{" "}
-                        {product.jumiaPriceTier ?? "—"}
+                        {product.hasAmazon ? product.amazonPriceTier ?? "$" : "—"}
+                        {" / "}
+                        {product.hasJumia ? product.jumiaPriceTier ?? "₦" : "—"}
                       </td>
                       <td className="px-3 py-3 font-mono font-semibold text-[#18181B]">
                         ★ {product.rating.toFixed(1)}
@@ -1434,8 +1418,8 @@ export default async function AdminDashboardPage({
                   : "Add New Lab-Vetted Product"}
               </h2>
               <p className="text-xs text-[#71717A]">
-                Slugs auto-generate from the title. Paste image/video URLs or
-                upload files directly from your device.
+                Slugs auto-generate from the title. Supply Amazon, Jumia, or
+                both—only supplied store buttons appear live.
               </p>
             </div>
 
