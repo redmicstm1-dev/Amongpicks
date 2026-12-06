@@ -42,6 +42,23 @@ const PERSONAS: {
   { id: "travel-edc", label: "Travel & Daily Carry", icon: Plane },
 ];
 
+function resolvePrimaryStore(
+  product: Product | undefined,
+  region: RegionCode
+): "amazon" | "jumia" | null {
+  if (!product) return null;
+
+  if (region === "NG") {
+    if (product.hasJumia) return "jumia";
+    if (product.hasAmazon) return "amazon";
+    return null;
+  }
+
+  if (product.hasAmazon) return "amazon";
+  if (product.hasJumia) return "jumia";
+  return null;
+}
+
 export function EditorialHero({
   activeRegion,
   activePersona,
@@ -90,11 +107,13 @@ export function EditorialHero({
     window.scrollBy({ top: 520, behavior: "smooth" });
   };
 
-  const spotlightStore = activeRegion === "NG" ? "jumia" : "amazon";
+  const spotlightStore = resolvePrimaryStore(spotlight, activeRegion);
   const spotlightTier = spotlight
-    ? activeRegion === "NG"
-      ? spotlight.jumiaPriceTier ?? spotlight.amazonPriceTier
-      : spotlight.amazonPriceTier ?? spotlight.jumiaPriceTier
+    ? spotlightStore === "jumia"
+      ? spotlight.jumiaPriceTier
+      : spotlightStore === "amazon"
+      ? spotlight.amazonPriceTier
+      : undefined
     : undefined;
   const spotlightSpec = spotlight
     ? Object.values(spotlight.specs).find(Boolean)
@@ -209,7 +228,6 @@ export function EditorialHero({
           {/* Right Column: Storefront Studio Product Bento Showcase */}
           <div className="lg:col-span-6">
             <div className="rounded-2xl border border-hairline bg-canvas p-3.5 sm:p-4">
-              {/* Spotlight Flagship Product */}
               {spotlight && (
                 <div className="group relative overflow-hidden rounded-xl border border-hairline bg-white p-4 sm:p-5">
                   <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
@@ -251,25 +269,27 @@ export function EditorialHero({
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <a
-                          href={`/go/${encodeURIComponent(
-                            spotlight.slug
-                          )}?store=${spotlightStore}&src=hero`}
-                          target="_blank"
-                          rel="nofollow sponsored noopener"
-                          className={
-                            activeRegion === "NG"
-                              ? "btn-nigeria inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                              : "btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                          }
-                        >
-                          <span>
-                            {activeRegion === "NG"
-                              ? "🇳🇬 Buy on Jumia"
-                              : "🌍 Check on Amazon"}
-                          </span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
+                        {spotlightStore && (
+                          <a
+                            href={`/go/${encodeURIComponent(
+                              spotlight.slug
+                            )}?store=${spotlightStore}&src=hero`}
+                            target="_blank"
+                            rel="nofollow sponsored noopener noreferrer"
+                            className={
+                              spotlightStore === "jumia"
+                                ? "btn-nigeria inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                                : "btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                            }
+                          >
+                            <span>
+                              {spotlightStore === "jumia"
+                                ? "🇳🇬 Buy on Jumia"
+                                : "🌍 Check on Amazon"}
+                            </span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
 
                         <Link
                           href={`/reviews/${spotlight.slug}`}
@@ -300,10 +320,13 @@ export function EditorialHero({
               {secondaryPicks.length > 0 && (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {secondaryPicks.map((item) => {
+                    const tileStore = resolvePrimaryStore(item, activeRegion);
                     const tier =
-                      activeRegion === "NG"
-                        ? item.jumiaPriceTier ?? item.amazonPriceTier
-                        : item.amazonPriceTier ?? item.jumiaPriceTier;
+                      tileStore === "jumia"
+                        ? item.jumiaPriceTier
+                        : tileStore === "amazon"
+                        ? item.amazonPriceTier
+                        : undefined;
                     const primarySpec = Object.values(item.specs).find(Boolean);
 
                     return (
