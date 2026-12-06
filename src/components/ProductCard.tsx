@@ -97,6 +97,39 @@ export function ProductCard({
   const specBadges = getTopSpecBadges(product.specs);
   const useNextImage = !imgFailed && isOptimizedImageHost(product.imageUrl);
 
+  const isAmazonPrimary = !isNigeriaFirst || !product.hasJumia;
+  const isJumiaPrimary = isNigeriaFirst || !product.hasAmazon;
+
+  const amazonButton = product.hasAmazon ? (
+    <a
+      href={`/go/${encodedSlug}?store=amazon&src=grid`}
+      target="_blank"
+      rel="nofollow sponsored noopener noreferrer"
+      aria-label={`Check price for ${product.title} on Amazon`}
+      className={
+        isAmazonPrimary ? "btn-international w-full" : "btn-region-secondary w-full"
+      }
+    >
+      <span>🌍 International · Check Price on Amazon</span>
+      <ArrowUpRight className={isAmazonPrimary ? "h-4 w-4" : "h-3.5 w-3.5"} />
+    </a>
+  ) : null;
+
+  const jumiaButton = product.hasJumia ? (
+    <a
+      href={`/go/${encodedSlug}?store=jumia&src=grid`}
+      target="_blank"
+      rel="nofollow sponsored noopener noreferrer"
+      aria-label={`Buy ${product.title} on Jumia Nigeria`}
+      className={
+        isJumiaPrimary ? "btn-nigeria w-full" : "btn-region-secondary w-full"
+      }
+    >
+      <span>🇳🇬 In Nigeria · Buy on Jumia</span>
+      <ArrowUpRight className={isJumiaPrimary ? "h-4 w-4" : "h-3.5 w-3.5"} />
+    </a>
+  ) : null;
+
   return (
     <article
       className={`editorial-card flex flex-col justify-between p-5 transition-shadow ${
@@ -170,7 +203,7 @@ export function ProductCard({
           )}
         </Link>
 
-        {/* Star Rating + Dual-Market Price Tier Metadata */}
+        {/* Star Rating + Available Store Price Tiers */}
         <div className="mb-2 flex items-center justify-between font-mono text-xs text-ink-muted">
           <div className="flex items-center gap-1.5">
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
@@ -181,7 +214,7 @@ export function ProductCard({
           </div>
 
           <div className="flex items-center gap-2">
-            {product.amazonPriceTier && (
+            {product.hasAmazon && product.amazonPriceTier && (
               <span
                 title="International Price Tier"
                 className={
@@ -191,7 +224,7 @@ export function ProductCard({
                 🌍 {product.amazonPriceTier}
               </span>
             )}
-            {product.jumiaPriceTier && (
+            {product.hasJumia && product.jumiaPriceTier && (
               <span
                 title="Nigeria Price Tier"
                 className={
@@ -233,62 +266,18 @@ export function ProductCard({
         </ul>
       </div>
 
-      {/* Bottom Action Zone: Direct Buttons for Both International & In Nigeria */}
+      {/* Bottom Action Zone: Renders ONLY buttons for stores that have links */}
       <div className="mt-5 border-t border-hairline pt-4">
         <div className="flex flex-col gap-2">
           {isNigeriaFirst ? (
             <>
-              {product.hasJumia && (
-                <a
-                  href={`/go/${encodedSlug}?store=jumia&src=grid`}
-                  target="_blank"
-                  rel="nofollow sponsored noopener"
-                  aria-label={`Buy ${product.title} on Jumia Nigeria`}
-                  className="btn-nigeria w-full"
-                >
-                  <span>🇳🇬 In Nigeria · Buy on Jumia</span>
-                  <ArrowUpRight className="h-4 w-4" />
-                </a>
-              )}
-              {product.hasAmazon && (
-                <a
-                  href={`/go/${encodedSlug}?store=amazon&src=grid`}
-                  target="_blank"
-                  rel="nofollow sponsored noopener"
-                  aria-label={`Check price for ${product.title} on Amazon`}
-                  className="btn-region-secondary w-full"
-                >
-                  <span>🌍 International · Check Price on Amazon</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
-              )}
+              {jumiaButton}
+              {amazonButton}
             </>
           ) : (
             <>
-              {product.hasAmazon && (
-                <a
-                  href={`/go/${encodedSlug}?store=amazon&src=grid`}
-                  target="_blank"
-                  rel="nofollow sponsored noopener"
-                  aria-label={`Check price for ${product.title} on Amazon`}
-                  className="btn-international w-full"
-                >
-                  <span>🌍 International · Check Price on Amazon</span>
-                  <ArrowUpRight className="h-4 w-4" />
-                </a>
-              )}
-              {product.hasJumia && (
-                <a
-                  href={`/go/${encodedSlug}?store=jumia&src=grid`}
-                  target="_blank"
-                  rel="nofollow sponsored noopener"
-                  aria-label={`Buy ${product.title} on Jumia Nigeria`}
-                  className="btn-region-secondary w-full"
-                >
-                  <span>🇳🇬 In Nigeria · Buy on Jumia</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </a>
-              )}
+              {amazonButton}
+              {jumiaButton}
             </>
           )}
         </div>
