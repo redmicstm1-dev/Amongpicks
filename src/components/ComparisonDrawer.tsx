@@ -89,7 +89,6 @@ export function ComparisonDrawer({
   onRemoveItem,
   onClearAll,
 }: ComparisonDrawerProps) {
-  // Close on Escape key & safely lock background scroll ONLY while drawer is visible
   useEffect(() => {
     if (!isOpen) return;
 
@@ -129,7 +128,6 @@ export function ComparisonDrawer({
 
   return (
     <>
-      {/* Floating Tray Trigger (Shown only when 1+ items are selected & drawer is closed) */}
       {!isOpen && items.length > 0 && (
         <div className="fixed bottom-[5.25rem] left-1/2 z-30 -translate-x-1/2 md:bottom-6">
           <div className="flex items-center gap-3 rounded-full border border-hairline-strong bg-ink px-4 py-2 text-white shadow-lg">
@@ -161,7 +159,6 @@ export function ComparisonDrawer({
       <AnimatePresence>
         {isOpen && (
           <>
-            {/* Lightweight Backdrop (no expensive mobile backdrop-blur) */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -171,7 +168,6 @@ export function ComparisonDrawer({
               className="fixed inset-0 z-50 bg-black/45"
             />
 
-            {/* Slide-Up Sheet */}
             <motion.div
               role="dialog"
               aria-modal="true"
@@ -223,7 +219,6 @@ export function ComparisonDrawer({
                   </div>
                 </div>
 
-                {/* Empty State (Prevents freeze when tapped with 0 items selected) */}
                 {items.length === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-xl border border-hairline bg-canvas px-6 py-12 text-center">
                     <Scale className="h-9 w-9 text-ink-subtle" />
@@ -244,7 +239,6 @@ export function ComparisonDrawer({
                     </button>
                   </div>
                 ) : (
-                  /* Comparison Table */
                   <div className="overflow-x-auto pb-4">
                     <table className="w-full min-w-[640px] border-collapse text-left">
                       <thead>
@@ -288,42 +282,51 @@ export function ComparisonDrawer({
                       </thead>
 
                       <tbody className="divide-y divide-hairline text-sm">
-                        {/* Rating & Price Tier */}
+                        {/* Rating & Available Store Price Tiers */}
                         <tr>
                           <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
                             Rating &amp; Tier
                           </td>
-                          {items.map((product) => (
-                            <td
-                              key={product.id}
-                              className="px-4 py-3.5 font-mono text-xs"
-                            >
-                              <div className="flex items-center gap-1.5">
-                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                                <span className="font-bold text-ink">
-                                  {product.rating.toFixed(1)}
-                                </span>
-                                <span className="text-ink-subtle">
-                                  ({product.reviewCount.toLocaleString()})
-                                </span>
-                              </div>
-                              <div className="mt-1 text-ink-muted">
-                                {isNigeriaRegion ? (
-                                  <>
-                                    🇳🇬 {product.jumiaPriceTier || "N/A"} · 🌍{" "}
-                                    {product.amazonPriceTier || "N/A"}
-                                  </>
-                                ) : (
-                                  <>
-                                    🌍 {product.amazonPriceTier || "N/A"}
-                                    {product.jumiaPriceTier
-                                      ? ` · 🇳🇬 ${product.jumiaPriceTier}`
-                                      : ""}
-                                  </>
-                                )}
-                              </div>
-                            </td>
-                          ))}
+                          {items.map((product) => {
+                            const tierParts: string[] = [];
+                            if (isNigeriaRegion) {
+                              if (product.hasJumia && product.jumiaPriceTier) {
+                                tierParts.push(`🇳🇬 ${product.jumiaPriceTier}`);
+                              }
+                              if (product.hasAmazon && product.amazonPriceTier) {
+                                tierParts.push(`🌍 ${product.amazonPriceTier}`);
+                              }
+                            } else {
+                              if (product.hasAmazon && product.amazonPriceTier) {
+                                tierParts.push(`🌍 ${product.amazonPriceTier}`);
+                              }
+                              if (product.hasJumia && product.jumiaPriceTier) {
+                                tierParts.push(`🇳🇬 ${product.jumiaPriceTier}`);
+                              }
+                            }
+
+                            return (
+                              <td
+                                key={product.id}
+                                className="px-4 py-3.5 font-mono text-xs"
+                              >
+                                <div className="flex items-center gap-1.5">
+                                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                                  <span className="font-bold text-ink">
+                                    {product.rating.toFixed(1)}
+                                  </span>
+                                  <span className="text-ink-subtle">
+                                    ({product.reviewCount.toLocaleString()})
+                                  </span>
+                                </div>
+                                <div className="mt-1 text-ink-muted">
+                                  {tierParts.length > 0
+                                    ? tierParts.join(" · ")
+                                    : "Check Store"}
+                                </div>
+                              </td>
+                            );
+                          })}
                         </tr>
 
                         {/* Dynamic Product Specs */}
@@ -404,20 +407,25 @@ export function ComparisonDrawer({
                           })}
                         </tr>
 
-                        {/* Dual-Market Outbound Affiliate CTAs */}
+                        {/* Available Storefront Outbound Affiliate CTAs */}
                         <tr>
                           <td className="py-4 pr-4 align-top font-mono text-xs font-medium text-ink-muted">
                             Buy Direct
                           </td>
                           {items.map((product) => {
                             const slug = encodeURIComponent(product.slug);
+                            const isAmazonPrimary =
+                              !isNigeriaRegion || !product.hasJumia;
+                            const isJumiaPrimary =
+                              isNigeriaRegion || !product.hasAmazon;
+
                             const amazonBtn = product.hasAmazon ? (
                               <a
                                 href={`/go/${slug}?store=amazon&src=comparison_drawer`}
                                 target="_blank"
                                 rel="nofollow sponsored noopener noreferrer"
                                 className={
-                                  !isNigeriaRegion
+                                  isAmazonPrimary
                                     ? "btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
                                     : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
                                 }
@@ -435,7 +443,7 @@ export function ComparisonDrawer({
                                 target="_blank"
                                 rel="nofollow sponsored noopener noreferrer"
                                 className={
-                                  isNigeriaRegion
+                                  isJumiaPrimary
                                     ? "btn-nigeria flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
                                     : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
                                 }
