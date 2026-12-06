@@ -77,10 +77,6 @@ function parseToolInvocationRecord(raw: unknown): ParsedToolInvocation | null {
   return { toolCallId, state, products };
 }
 
-/**
- * Lightweight inline formatter for assistant prose (**bold** and bullet lines)
- * without introducing third-party markdown runtime overhead.
- */
 function FormattedAssistantText({ text }: { text: string }) {
   const lines = text.split("\n");
 
@@ -132,11 +128,14 @@ function ConciergeProductMiniCard({
   isCompared: boolean;
   onToggleCompare?: (product: Product) => void;
 }) {
-  const primarySpecs = Object.entries(product.specs).slice(0, 2);
+  const primarySpecs = Object.entries(product.specs)
+    .filter(([, val]) => typeof val === "string" && val.trim().length > 0)
+    .slice(0, 2);
+
+  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
+  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
   const activeTier =
-    region === "NG"
-      ? product.jumiaPriceTier ?? product.amazonPriceTier
-      : product.amazonPriceTier ?? product.jumiaPriceTier;
+    region === "NG" ? ngTier ?? globalTier : globalTier ?? ngTier;
 
   const amazonHref = `/go/${encodeURIComponent(
     product.slug
@@ -145,13 +144,16 @@ function ConciergeProductMiniCard({
     product.slug
   )}?store=jumia&src=ai_concierge`;
 
+  const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
+  const isJumiaPrimary = region === "NG" || !product.hasAmazon;
+
   const amazonButton = product.hasAmazon ? (
     <a
       href={amazonHref}
       target="_blank"
-      rel="nofollow sponsored noopener"
+      rel="nofollow sponsored noopener noreferrer"
       className={
-        region === "GLOBAL"
+        isAmazonPrimary
           ? "btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
           : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
       }
@@ -165,9 +167,9 @@ function ConciergeProductMiniCard({
     <a
       href={jumiaHref}
       target="_blank"
-      rel="nofollow sponsored noopener"
+      rel="nofollow sponsored noopener noreferrer"
       className={
-        region === "NG"
+        isJumiaPrimary
           ? "btn-nigeria flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
           : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
       }
@@ -181,7 +183,7 @@ function ConciergeProductMiniCard({
     <div className="rounded-xl border border-[#E4E4E7] bg-white p-3 transition-colors hover:border-[#D4D4D8]">
       <div className="flex gap-3">
         <Link
-          href={`/reviews/${product.slug}`}
+          href={`/reviews/${encodeURIComponent(product.slug)}`}
           className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] p-1.5"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -210,7 +212,7 @@ function ConciergeProductMiniCard({
           </div>
 
           <Link
-            href={`/reviews/${product.slug}`}
+            href={`/reviews/${encodeURIComponent(product.slug)}`}
             className="mt-1 block truncate font-display text-sm font-semibold text-[#18181B] hover:underline"
           >
             {product.title}
@@ -260,7 +262,7 @@ function ConciergeProductMiniCard({
         )}
       </div>
 
-      {/* Dual-Market Explicit Direct CTAs: Active region primary solid, secondary region outline below */}
+      {/* Explicit Direct CTAs: Renders ONLY buttons for supplied store links */}
       <div className="mt-3 flex flex-col gap-1.5">
         {region === "NG" ? (
           <>
@@ -312,7 +314,6 @@ export function AiConciergeDrawer({
 
   const promptChips = region === "NG" ? PROMPT_CHIPS_NG : PROMPT_CHIPS_GLOBAL;
 
-  // Auto-submit pending prompt passed from EditorialHero or ProductCard
   useEffect(() => {
     if (!isOpen || !initialPrompt || isLoading) return;
     const trimmed = initialPrompt.trim();
@@ -325,14 +326,12 @@ export function AiConciergeDrawer({
     );
   }, [isOpen, initialPrompt, isLoading, append, onClearInitialPrompt]);
 
-  // Auto-scroll to latest message while streaming
   useEffect(() => {
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages, isLoading, isOpen]);
 
-  // Focus input & bind Escape key + body scroll lock when drawer opens
   useEffect(() => {
     if (!isOpen) return;
 
@@ -382,49 +381,47 @@ export function AiConciergeDrawer({
           aria-modal="true"
           aria-labelledby="ai-concierge-title"
         >
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#18181B]/35 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#18181B]/40"
           />
 
-          {/* Slide-over Panel */}
           <motion.aside
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
-            transition={{ type: "spring", damping: 30, stiffness: 320 }}
-            className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[#E4E4E7] bg-[#FAFAFA]"
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[#E4E4E7] bg-[#FAFAFA] will-change-transform"
           >
             {/* Header */}
-            <header className="flex items-center justify-between border-b border-[#E4E4E7] bg-white px-4 py-3.5 sm:px-5">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] text-[#18181B]">
+            <header className="flex items-center justify-between gap-2 border-b border-[#E4E4E7] bg-white px-4 py-3.5 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] text-[#18181B]">
                   <Sparkles className="h-4 w-4 text-[#EA580C]" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2
                       id="ai-concierge-title"
-                      className="font-display text-sm font-bold tracking-tight text-[#18181B]"
+                      className="truncate font-display text-sm font-bold tracking-tight text-[#18181B]"
                     >
-                      AmongPicks Gear Concierge
+                      AmongPicks Concierge
                     </h2>
-                    <span className="rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#52525B]">
+                    <span className="shrink-0 whitespace-nowrap rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#52525B]">
                       {region === "NG" ? "🇳🇬 Nigeria" : "🌍 Global"}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#71717A]">
+                  <p className="truncate text-[11px] text-[#71717A]">
                     Grounded in our lab-vetted Tech &amp; Power catalog
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5">
                 {messages.length > 0 && (
                   <button
                     type="button"
@@ -457,15 +454,7 @@ export function AiConciergeDrawer({
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
                       I only recommend gear we&apos;ve vetted in the AmongPicks
-                      catalog—with direct{" "}
-                      <span className="font-medium text-[#18181B]">
-                        Amazon Global
-                      </span>{" "}
-                      and{" "}
-                      <span className="font-medium text-[#18181B]">
-                        Jumia Nigeria
-                      </span>{" "}
-                      buying links.
+                      catalog—with direct buying links for available stores.
                     </p>
                   </div>
 
@@ -510,7 +499,6 @@ export function AiConciergeDrawer({
                     ? (msgRecord.parts as Array<Record<string, unknown>>)
                     : null;
 
-                  // Prefer `message.parts` when available (AI SDK 4.1+), otherwise render `toolInvocations` + `content`
                   if (parts && parts.length > 0) {
                     return (
                       <div key={message.id} className="space-y-3">
@@ -632,15 +620,13 @@ export function AiConciergeDrawer({
                 })
               )}
 
-              {/* Streaming Status Indicator */}
               {isLoading && (
                 <div className="flex items-center gap-2 px-1 font-mono text-xs text-[#71717A]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
-                  <span>Analyzing specs &amp; dual-market stock...</span>
+                  <span>Analyzing specs &amp; available stores...</span>
                 </div>
               )}
 
-              {/* API / Configuration Error Banner */}
               {error && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
@@ -659,7 +645,7 @@ export function AiConciergeDrawer({
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Footer Input Form + Compliance Notice */}
+            {/* Footer Input Form */}
             <footer className="border-t border-[#E4E4E7] bg-white px-4 py-3 sm:px-5">
               <form
                 onSubmit={handleFormSubmit}
