@@ -4,6 +4,7 @@ import {
   createSupabasePublicClient,
   getPublishedProducts,
 } from "@/lib/supabase/server";
+import { getPublishedBlogPosts } from "@/lib/blog";
 import { getSiteUrl } from "@/lib/seo/jsonld";
 
 export const dynamic = "force-dynamic";
@@ -48,9 +49,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const now = new Date();
 
-  const [products, categorySlugs] = await Promise.all([
+  const [products, categorySlugs, blogPosts] = await Promise.all([
     getPublishedProducts(),
     getCategorySlugs(),
+    getPublishedBlogPosts(),
   ]);
 
   const entries: MetadataRoute.Sitemap = [
@@ -59,6 +61,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: now,
       changeFrequency: "daily",
       priority: 1.0,
+    },
+    {
+      url: `${siteUrl}/blog`,
+      lastModified: now,
+      changeFrequency: "daily",
+      priority: 0.9,
     },
     ...categorySlugs.map((catSlug) => ({
       url: `${siteUrl}/best/${encodeURIComponent(catSlug)}`,
@@ -71,6 +79,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: safeDate(product.verifiedAt),
       changeFrequency: "weekly" as const,
       priority: 0.9,
+    })),
+    ...blogPosts.map((post) => ({
+      url: `${siteUrl}/blog/${encodeURIComponent(post.slug)}`,
+      lastModified: safeDate(post.updatedAt || post.publishedAt),
+      changeFrequency: "weekly" as const,
+      priority: 0.85,
     })),
   ];
 
