@@ -275,7 +275,9 @@ export function sanitizeOptionalVideoUrl(rawUrl: unknown): string | null {
         host === "youtu.be"
           ? parsed.pathname.slice(1).split("/")[0]
           : parsed.searchParams.get("v") ||
-            parsed.pathname.match(/\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})/)?.[1] ||
+            parsed.pathname.match(
+              /\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})/
+            )?.[1] ||
             "";
 
       if (/^[A-Za-z0-9_-]{11}$/.test(candidateId)) {
@@ -344,4 +346,159 @@ export function verifyImageMagicBytes(
   }
 
   return false;
+}
+
+// ============================================================================
+// 6. RICH TEXT BLOG HTML SANITIZER (Zero-Dependency XSS Allowlist)
+// ============================================================================
+const ALLOWED_BLOG_TAGS = new Set([
+  "p",
+  "br",
+  "h2",
+  "h3",
+  "h4",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "u",
+  "s",
+  "blockquote",
+  "ul",
+  "ol",
+  "li",
+  "code",
+  "pre",
+  "hr",
+  "a",
+  "img",
+  "figure",
+  "figcaption",
+  "video",
+  "iframe",
+]);
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function readAttr(attrsStr: string, attrName: string): string | null {
+  const regex = new RegExp(
+    `(?:^|\\s)${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+    "i"
+  );
+  const match = attrsStr.match(regex);
+  if (!match) return null;
+  return (match[1] ?? match[2] ?? match[3] ?? "").trim();
+}
+
+function extractSafeYouTubeEmbed(rawUrl: string): string | null {
+  const normalized = sanitizeOptionalVideoUrl(rawUrl);
+  if (!normalized) return null;
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.hostname.endsWith("youtube.com")) {
+      const id = parsed.searchParams.get("v");
+      if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) {
+        return `https://www.youtube-nocookie.com/embed/${id}?rel=0`;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function sanitizeRichBlogHtml(rawHtml: unknown): string {
+  if (typeof rawHtml !== "string") return "";
+
+  // 1. Strip dangerous tags and their entire inner content first
+  let cleaned = rawHtml
+    .replace(
+      /<\s*(script|style|svg|object|embed|form|noscript|template)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
+      ""
+    )
+    .replace(/<!--[\s\S]*?-->/g, "");
+
+  // 2. Normalize and allowlist remaining tags + attributes
+  cleaned = cleaned.replace(
+    /<(\/?)\s*([a-z0-9-]+)([^>]*)>/gi,
+    (_full, closingSlash: string, rawTagName: string, attrsStr: string) => {
+      const tag = rawTagName.toLowerCase();
+
+      // Convert raw <div> wrappers from contentEditable cleanly into <p>
+      const mappedTag = tag === "div" ? "p" : tag === "h1" ? "h2" : tag;
+
+      if (!ALLOWED_BLOG_TAGS.has(mappedTag)) {
+        return "";
+      }
+
+      if (closingSlash) {
+        if (mappedTag === "br" || mappedTag === "hr" || mappedTag === "img") {
+          return "";
+        }
+        return `</${mappedTag}>`;
+      }
+
+      if (mappedTag === "br" || mappedTag === "hr") {
+        return `<${mappedTag} />`;
+      }
+
+      if (mappedTag === "a") {
+        const rawHref = readAttr(attrsStr, "href") ?? "";
+        const isInternalRelative =
+          rawHref.startsWith("/") && !rawHref.startsWith("//");
+        const safeHref = isInternalRelative
+          ? rawHref.slice(0, 500)
+          : sanitizePublicHttpUrl(rawHref);
+
+        if (!safeHref) return "";
+
+        const isAffiliateRedirect = safeHref.startsWith("/go/");
+        if (isInternalRelative && !isAffiliateRedirect) {
+          return `<a href="${escapeHtmlAttr(safeHref)}">`;
+        }
+
+        return `<a href="${escapeHtmlAttr(
+          safeHref
+        )}" target="_blank" rel="nofollow sponsored noopener noreferrer">`;
+      }
+
+      if (mappedTag === "img") {
+        const safeSrc = sanitizePublicHttpUrl(readAttr(attrsStr, "src"));
+        if (!safeSrc) return "";
+        const alt = readAttr(attrsStr, "alt") ?? "AmongPicks article image";
+        return `<img src="${escapeHtmlAttr(safeSrc)}" alt="${escapeHtmlAttr(
+          alt.slice(0, 200)
+        )}" loading="lazy" />`;
+      }
+
+      if (mappedTag === "video") {
+        const safeSrc = sanitizeOptionalVideoUrl(readAttr(attrsStr, "src"));
+        if (!safeSrc || safeSrc.includes("youtube.com")) return "";
+        return `<video src="${escapeHtmlAttr(
+          safeSrc
+        )}" controls playsinline preload="metadata">`;
+      }
+
+      if (mappedTag === "iframe") {
+        const embedSrc = extractSafeYouTubeEmbed(
+          readAttr(attrsStr, "src") ?? ""
+        );
+        if (!embedSrc) return "";
+        const title = readAttr(attrsStr, "title") ?? "AmongPicks video";
+        return `<iframe src="${escapeHtmlAttr(embedSrc)}" title="${escapeHtmlAttr(
+          title.slice(0, 140)
+        )}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin">`;
+      }
+
+      return `<${mappedTag}>`;
+    }
+  );
+
+  return cleaned.trim();
 }
