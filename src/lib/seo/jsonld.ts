@@ -1,4 +1,5 @@
 // File: src/lib/seo/jsonld.ts
+import type { BlogPost } from "@/lib/blog";
 import type { Product } from "@/types/product";
 
 export interface BreadcrumbEntry {
@@ -14,9 +15,14 @@ const CATEGORY_NAMES: Record<string, string> = {
   "audio-wearables": "Audio & Wearables",
 };
 
-/**
- * Resolves the canonical public origin for absolute JSON-LD URLs.
- */
+const BLOG_CATEGORY_NAMES: Record<string, string> = {
+  "buying-guides": "Buying Guides",
+  "power-resilience": "Power Resilience",
+  "creator-setups": "Creator Setups",
+  comparisons: "Comparisons",
+  "lab-notes": "Lab Notes",
+};
+
 export function getSiteUrl(): string {
   const configured =
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
@@ -42,7 +48,7 @@ export function toAbsoluteUrl(pathOrUrl: string): string {
 
 /**
  * Safely serializes JSON-LD for `<script type="application/ld+json">`
- * by escaping `<` characters so user/CMS text can never break out of the script tag.
+ * by escaping `<` characters so CMS text can never break out of the script tag.
  */
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
@@ -58,8 +64,18 @@ function formatCategoryLabel(slug: string): string {
   );
 }
 
+function formatBlogCategoryLabel(slug: string): string {
+  return (
+    BLOG_CATEGORY_NAMES[slug] ??
+    slug
+      .split("-")
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ")
+  );
+}
+
 /**
- * Root Organization + WebSite JSON-LD (used in `src/app/layout.tsx` or homepage).
+ * Root Organization + WebSite JSON-LD (used in `src/app/layout.tsx`).
  */
 export function buildSiteGraphJsonLd() {
   const siteUrl = getSiteUrl();
@@ -97,7 +113,7 @@ export function buildSiteGraphJsonLd() {
 }
 
 /**
- * BreadcrumbList JSON-LD for review, category, and comparison pages.
+ * BreadcrumbList JSON-LD for review, category, comparison, and blog pages.
  */
 export function buildBreadcrumbJsonLd(items: BreadcrumbEntry[]) {
   return {
@@ -114,7 +130,6 @@ export function buildBreadcrumbJsonLd(items: BreadcrumbEntry[]) {
 
 /**
  * Product + Editorial Review + optional VideoObject JSON-LD for `/reviews/[slug]`.
- * Intentionally omits static currency prices to stay 100% compliant with Amazon Associates policies.
  */
 export function buildProductReviewJsonLd(
   product: Product,
@@ -248,7 +263,9 @@ export function buildComparisonListJsonLd(left: Product, right: Product) {
     "@context": "https://schema.org",
     "@type": "ItemList",
     name: `${left.title} vs ${right.title} Comparison`,
-    url: `${siteUrl}/compare/${encodeURIComponent(left.slug)}-vs-${encodeURIComponent(right.slug)}`,
+    url: `${siteUrl}/compare/${encodeURIComponent(
+      left.slug
+    )}-vs-${encodeURIComponent(right.slug)}`,
     numberOfItems: 2,
     itemListElement: [
       {
@@ -265,4 +282,99 @@ export function buildComparisonListJsonLd(left: Product, right: Product) {
       },
     ],
   };
+}
+
+/**
+ * Blog Index JSON-LD for `/blog`.
+ */
+export function buildBlogIndexJsonLd(posts: BlogPost[]) {
+  const siteUrl = getSiteUrl();
+  const blogUrl = `${siteUrl}/blog`;
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "@id": `${blogUrl}#blog`,
+    url: blogUrl,
+    name: "AmongPicks Lab Journal & Buying Guides",
+    description:
+      "Field-tested Tech & Power guides, blackout resilience blueprints, and creator desk insights for Global and Nigerian shoppers.",
+    publisher: {
+      "@type": "Organization",
+      name: "AmongPicks",
+      url: siteUrl,
+    },
+    blogPost: posts.slice(0, 20).map((post) => ({
+      "@type": "BlogPosting",
+      headline: post.seoTitle ?? post.title,
+      description: post.seoDescription ?? post.excerpt,
+      url: `${siteUrl}/blog/${encodeURIComponent(post.slug)}`,
+      datePublished: post.publishedAt,
+      dateModified: post.updatedAt,
+      image: post.coverImageUrl ? [post.coverImageUrl] : undefined,
+      author: {
+        "@type": "Organization",
+        name: post.authorName,
+      },
+    })),
+  };
+}
+
+/**
+ * Single BlogPosting + optional VideoObject JSON-LD for `/blog/[slug]`.
+ */
+export function buildBlogPostingJsonLd(post: BlogPost) {
+  const siteUrl = getSiteUrl();
+  const postUrl = `${siteUrl}/blog/${encodeURIComponent(post.slug)}`;
+  const images = [post.coverImageUrl, ...post.galleryUrls].filter(
+    (u): u is string => Boolean(u)
+  );
+  const plainWordCount = post.contentHtml
+    .replace(/<[^>]+>/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+  const schema: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "@id": `${postUrl}#article`,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": postUrl,
+    },
+    headline: post.seoTitle ?? post.title,
+    alternativeHeadline: post.subtitle,
+    description: post.seoDescription ?? post.excerpt,
+    articleSection: formatBlogCategoryLabel(post.categorySlug),
+    keywords: post.tags.length > 0 ? post.tags.join(", ") : undefined,
+    wordCount: Math.max(plainWordCount, 1),
+    timeRequired: `PT${Math.max(post.readTimeMinutes, 1)}M`,
+    datePublished: post.publishedAt,
+    dateModified: post.updatedAt,
+    image: images.length > 0 ? images : undefined,
+    author: {
+      "@type": "Organization",
+      name: post.authorName,
+      url: siteUrl,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "AmongPicks",
+      url: siteUrl,
+    },
+  };
+
+  if (post.videoUrl && /^https?:\/\//i.test(post.videoUrl)) {
+    schema.video = {
+      "@type": "VideoObject",
+      name: post.title,
+      description: post.excerpt,
+      thumbnailUrl: images[0],
+      uploadDate: post.publishedAt,
+      contentUrl: post.videoUrl,
+    };
+  }
+
+  return schema;
 }
