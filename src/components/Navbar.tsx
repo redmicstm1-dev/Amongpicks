@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -52,7 +53,6 @@ export function Navbar({
   const activeCategoryLabel =
     CATEGORIES.find((cat) => cat.slug === activeCategory)?.label ?? "All Picks";
 
-  // Close category dropdown on outside click or Escape key
   useEffect(() => {
     if (!isCategoryMenuOpen) return;
 
@@ -82,7 +82,6 @@ export function Navbar({
     };
   }, [isCategoryMenuOpen]);
 
-  // Instant predictive dropdown results (top 4 matching curated products)
   const predictiveResults =
     searchQuery.trim().length > 1
       ? products
@@ -106,9 +105,9 @@ export function Navbar({
   return (
     <header className="glass-header sticky top-0 z-40">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Top Row: Clean Brand Wordmark, Desktop Category Dropdown, Search, Compact Region Switcher & Ask AI */}
-        <div className="flex h-14 items-center justify-between gap-2.5 sm:h-16 sm:gap-3">
-          {/* Brand Wordmark (No AP badge) */}
+        {/* Top Row: Clean Brand Wordmark, Desktop Category Dropdown, Search, Blog Button, Compact Region Switcher & Ask AI */}
+        <div className="flex h-14 items-center justify-between gap-2 sm:h-16 sm:gap-3">
+          {/* Brand Wordmark */}
           <Link
             href="/"
             className="shrink-0 font-display text-lg font-extrabold tracking-tight text-ink sm:text-xl"
@@ -117,8 +116,7 @@ export function Navbar({
           </Link>
 
           {/* Desktop Category Dropdown + Predictive Search */}
-          <div className="hidden flex-1 items-center gap-2.5 md:flex md:max-w-2xl">
-            {/* Contained Category Dropdown */}
+          <div className="hidden flex-1 items-center gap-2.5 md:flex md:max-w-xl lg:max-w-2xl">
             <div ref={categoryDropdownRef} className="relative shrink-0">
               <button
                 type="button"
@@ -185,7 +183,7 @@ export function Navbar({
                   onFocus={() => setIsSearchFocused(true)}
                   onBlur={() => setTimeout(() => setIsSearchFocused(false), 180)}
                   onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder="Search verified gear (e.g. Anker 140W, EcoFlow, Oraimo)..."
+                  placeholder="Search verified gear (e.g. Anker, EcoFlow, Oraimo)..."
                   className="h-9 w-full rounded-lg border border-hairline bg-white pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle focus:border-ink focus:outline-none"
                 />
                 {searchQuery && (
@@ -228,8 +226,16 @@ export function Navbar({
             </div>
           </div>
 
-          {/* Right Controls: Compact Dual-Market Switcher + Ask AI */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Right Controls: Clear Blog Link, Compact Region Switcher & Ask AI */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Link
+              href="/blog"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-hairline bg-white px-2.5 text-xs font-semibold text-ink transition hover:border-ink hover:bg-surface-subtle sm:h-9 sm:px-3"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-accent" />
+              <span>Blog</span>
+            </Link>
+
             <div
               role="group"
               aria-label="Shopping Region"
@@ -238,18 +244,19 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => onRegionChange("GLOBAL")}
-                className={`rounded-md px-2 py-1 font-medium transition sm:px-2.5 sm:py-1.5 ${
+                className={`rounded-md px-1.5 py-1 font-medium transition sm:px-2.5 sm:py-1.5 ${
                   activeRegion === "GLOBAL"
                     ? "bg-white text-ink shadow-2xs"
                     : "text-ink-muted hover:text-ink"
                 }`}
               >
-                🌍 Global
+                🌍 <span className="hidden xs:inline sm:inline">Global</span>
+                <span className="xs:hidden sm:hidden">Global</span>
               </button>
               <button
                 type="button"
                 onClick={() => onRegionChange("NG")}
-                className={`rounded-md px-2 py-1 font-medium transition sm:px-2.5 sm:py-1.5 ${
+                className={`rounded-md px-1.5 py-1 font-medium transition sm:px-2.5 sm:py-1.5 ${
                   activeRegion === "NG"
                     ? "bg-nigeria text-white"
                     : "text-ink-muted hover:text-ink"
@@ -263,7 +270,7 @@ export function Navbar({
             <button
               type="button"
               onClick={() => onOpenAiConcierge()}
-              className="hidden items-center gap-1.5 rounded-lg bg-ink px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-ink/90 sm:inline-flex"
+              className="hidden h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-xs font-semibold text-white transition hover:bg-ink/90 sm:inline-flex"
             >
               <Sparkles className="h-3.5 w-3.5 text-accent" />
               <span>Ask AI</span>
