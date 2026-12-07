@@ -1,4 +1,4 @@
-// File: src/components/Footer.tsx
+l// File: src/components/Footer.tsx
 import Link from "next/link";
 
 export function Footer() {
@@ -8,7 +8,7 @@ export function Footer() {
     <footer className="mt-16 border-t border-hairline bg-white pb-28 md:pb-12">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-8 md:flex-row md:items-start">
-          {/* Brand Summary (Clean wordmark matching Navbar) */}
+          {/* Brand Summary */}
           <div className="max-w-md">
             <Link
               href="/"
@@ -63,6 +63,11 @@ export function Footer() {
                 Editorial &amp; Legal
               </h4>
               <ul className="mt-3 space-y-2 text-ink-muted">
+                <li>
+                  <Link href="/blog" className="font-medium text-ink hover:text-accent">
+                    Lab Journal &amp; Blog
+                  </Link>
+                </li>
                 <li>
                   <Link
                     href="/affiliate-disclosure"
