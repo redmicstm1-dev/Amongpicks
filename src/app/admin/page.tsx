@@ -8,6 +8,7 @@ import {
   Activity,
   ArrowLeft,
   BarChart3,
+  BookOpen,
   Copy,
   ExternalLink,
   Globe,
@@ -717,8 +718,8 @@ export default async function AdminDashboardPage({
             Internal CMS &amp; Click Telemetry
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-            Sign in to manage Amazon &amp; Jumia product picks, upload images
-            and optional videos, and inspect outbound CTR telemetry.
+            Sign in to manage Amazon &amp; Jumia product picks, editorial blog
+            guides, and outbound CTR telemetry.
           </p>
 
           {!configuredPassword ? (
@@ -927,6 +928,13 @@ export default async function AdminDashboardPage({
 
           <div className="flex items-center gap-2">
             <Link
+              href="/admin/blog"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#18181B] bg-[#18181B] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#18181B]/90"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#EA580C]" />
+              <span>Manage Blog</span>
+            </Link>
+            <Link
               href="/admin"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B]"
             >
@@ -935,7 +943,7 @@ export default async function AdminDashboardPage({
             </Link>
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#F4F4F5]"
+              className="hidden items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#F4F4F5] sm:inline-flex"
             >
               <span>Storefront</span>
               <ExternalLink className="h-3.5 w-3.5" />
@@ -1005,6 +1013,14 @@ export default async function AdminDashboardPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/admin/blog"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-2 font-mono text-xs font-medium text-[#18181B] transition hover:border-[#18181B]"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-[#EA580C]" />
+                <span>Blog Manager</span>
+              </Link>
+
               <form action={testTelemetryAction}>
                 <button
                   type="submit"
@@ -1255,7 +1271,7 @@ export default async function AdminDashboardPage({
                 Supabase Catalog ({products.length} products)
               </h2>
               <p className="text-xs text-[#71717A]">
-                Toggle Featured / Published flags, clone an item with Duplicate,
+                Toggle Featured / Published flags, clone an item with Clone,
                 or refresh verification dates.
               </p>
             </div>
