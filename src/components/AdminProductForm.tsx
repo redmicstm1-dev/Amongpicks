@@ -11,6 +11,10 @@ import {
   Video,
   X,
 } from "lucide-react";
+import {
+  BlogRichTextEditor,
+  type EditorProductLinkOption,
+} from "@/components/BlogRichTextEditor";
 
 export interface AdminEditableProduct {
   id: string;
@@ -40,6 +44,7 @@ export interface AdminEditableProduct {
 interface AdminProductFormProps {
   editingProduct: AdminEditableProduct | null;
   isDuplicateMode?: boolean;
+  availableProducts?: EditorProductLinkOption[];
   saveAction: (formData: FormData) => Promise<void>;
 }
 
@@ -67,6 +72,20 @@ function slugifyTitle(value: string): string {
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+function normalizeInitialReviewHtml(raw?: string): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) {
+    return "<h3>Hands-On Testing &amp; Thermal Notes</h3><p>Share detailed bench-test notes, thermal checks, charging curves, and real-world fit...</p>";
+  }
+  if (/<[a-z][\s\S]*>/i.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed
+    .split(/\n{2,}/)
+    .map((para) => `<p>${para.replace(/\n/g, "<br />")}</p>`)
+    .join("");
 }
 
 async function uploadImageFile(file: File): Promise<string> {
@@ -131,6 +150,7 @@ async function uploadVideoViaSignedUrl(file: File): Promise<string> {
 export function AdminProductForm({
   editingProduct,
   isDuplicateMode = false,
+  availableProducts = [],
   saveAction,
 }: AdminProductFormProps) {
   const isUpdatingExisting = Boolean(editingProduct && !isDuplicateMode);
@@ -686,15 +706,15 @@ export function AdminProductForm({
         </p>
       </div>
 
-      {/* Row 4: Editorial Copy */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* Row 4: Editorial Summary & Full Rich-Text Review Body */}
+      <div className="space-y-4">
         <div>
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-            Editorial Summary *
+            Editorial Summary * (Shown on product cards &amp; hero verdict)
           </label>
           <textarea
             name="editorial_summary"
-            rows={3}
+            rows={2}
             required
             defaultValue={editingProduct?.editorialSummary ?? ""}
             placeholder="Concise 1-2 sentence Wirecutter-style verdict..."
@@ -703,15 +723,13 @@ export function AdminProductForm({
         </div>
 
         <div>
-          <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-            Full Review Body (Shown on /reviews/[slug])
+          <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
+            Full Review Body (Rich Text, Inline Photos, Videos &amp; Product Links — Shown on /reviews/[slug])
           </label>
-          <textarea
+          <BlogRichTextEditor
             name="review_body"
-            rows={3}
-            defaultValue={editingProduct?.reviewBody ?? ""}
-            placeholder="Detailed bench-test notes, thermal checks, and real-world fit..."
-            className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
+            initialHtml={normalizeInitialReviewHtml(editingProduct?.reviewBody)}
+            products={availableProducts}
           />
         </div>
       </div>
