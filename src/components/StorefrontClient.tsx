@@ -1,4 +1,4 @@
-// File: src/components/StorefrontClient.tsx
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -47,94 +47,126 @@ export function StorefrontClient({
   initialProducts,
   initialFilters,
 }: StorefrontClientProps) {
-  // Multi-Faceted Global Filter States (Hydrated from SSR URL params when present)
+  // Global filter states
   const [activeCategory, setActiveCategory] = useState<string>(
     initialFilters?.category || "all"
   );
+
   const [activePersona, setActivePersona] = useState<PersonaTag>(
     initialFilters?.persona || "all"
   );
+
   const [searchQuery, setSearchQuery] = useState<string>(
     initialFilters?.query || ""
   );
+
   const [minRating45, setMinRating45] = useState<boolean>(
     Boolean(initialFilters?.minRating45)
   );
+
   const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>(
     initialFilters?.badge || "all"
   );
+
   const [sortBy, setSortBy] = useState<SortOption>(
     initialFilters?.sortBy || "featured"
   );
 
-  // Saved Favorites (persisted locally so shoppers can save items without an account)
+  // Saved favorites
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+
   const [favoritesOnly, setFavoritesOnly] = useState<boolean>(
     Boolean(initialFilters?.favoritesOnly)
   );
 
-  // Side-by-Side Comparison Drawer State (Max 3 products)
+  // Product comparison
   const [compareItems, setCompareItems] = useState<Product[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
 
-  // AI Concierge Slide-Over Drawer State
+  // AI Concierge
   const [isAiOpen, setIsAiOpen] = useState<boolean>(false);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
 
-  // Hydrate favorites from localStorage on mount & sync across tabs
+  // Load favorites and synchronize across browser tabs
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+
       if (raw) {
-        const parsed = JSON.parse(raw);
+        const parsed: unknown = JSON.parse(raw);
+
         if (Array.isArray(parsed)) {
-          setFavoriteIds(parsed.filter((id): id is string => typeof id === "string"));
+          setFavoriteIds(
+            parsed.filter(
+              (id): id is string => typeof id === "string"
+            )
+          );
         }
       }
     } catch {
-      // Ignore storage read issues
+      // Ignore storage read errors
     }
 
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === FAVORITES_STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          if (Array.isArray(parsed)) {
-            setFavoriteIds(
-              parsed.filter((id): id is string => typeof id === "string")
-            );
-          }
-        } catch {
-          // Ignore malformed storage payload
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== FAVORITES_STORAGE_KEY) return;
+
+      try {
+        if (event.newValue === null) {
+          setFavoriteIds([]);
+          return;
         }
+
+        const parsed: unknown = JSON.parse(event.newValue);
+
+        if (Array.isArray(parsed)) {
+          setFavoriteIds(
+            parsed.filter(
+              (id): id is string => typeof id === "string"
+            )
+          );
+        }
+      } catch {
+        // Ignore malformed storage data
       }
     };
 
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
-  // Sync non-default filters cleanly to URL query params for Back-button & share support
+  // Synchronize filters with URL parameters
   useEffect(() => {
     try {
       const params = new URLSearchParams();
       const trimmedQ = searchQuery.trim();
+
       if (trimmedQ) params.set("q", trimmedQ);
-      if (activeCategory !== "all") params.set("category", activeCategory);
-      if (activePersona !== "all") params.set("persona", activePersona);
+      if (activeCategory !== "all") {
+        params.set("category", activeCategory);
+      }
+      if (activePersona !== "all") {
+        params.set("persona", activePersona);
+      }
       if (minRating45) params.set("rating", "45");
-      if (badgeFilter !== "all") params.set("badge", badgeFilter);
+      if (badgeFilter !== "all") {
+        params.set("badge", badgeFilter);
+      }
       if (favoritesOnly) params.set("saved", "1");
       if (sortBy !== "featured") params.set("sort", sortBy);
 
       const qs = params.toString();
       const nextUrl = qs ? `/?${qs}` : "/";
-      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      const currentUrl =
+        `${window.location.pathname}${window.location.search}`;
+
       if (nextUrl !== currentUrl) {
         window.history.replaceState(null, "", nextUrl);
       }
     } catch {
-      // Ignore history errors in restricted browser environments
+      // Ignore browser history errors
     }
   }, [
     searchQuery,
@@ -146,76 +178,104 @@ export function StorefrontClient({
     sortBy,
   ]);
 
-  // Toggle product favorite state & persist to localStorage
+  // Toggle and persist favorites
   const handleToggleFavorite = (productId: string) => {
     setFavoriteIds((prev) => {
       const exists = prev.includes(productId);
+
       const next = exists
         ? prev.filter((id) => id !== productId)
         : [...prev, productId];
+
       try {
-        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+        window.localStorage.setItem(
+          FAVORITES_STORAGE_KEY,
+          JSON.stringify(next)
+        );
       } catch {
-        // Ignore storage write issues
+        // Ignore storage write errors
       }
+
       return next;
     });
   };
 
-  // Toggle product in comparison tray (capped at 3 items)
+  // Toggle product comparison, maximum three products
   const handleToggleCompare = (product: Product) => {
     setCompareItems((prev) => {
       const exists = prev.some((item) => item.id === product.id);
+
       if (exists) {
         return prev.filter((item) => item.id !== product.id);
       }
+
       if (prev.length >= 3) {
         return [...prev.slice(1), product];
       }
+
       return [...prev, product];
     });
   };
 
-  // Launch AI Gear Concierge (closes Compare drawer to avoid stacked overlays)
+  // Open AI Concierge
   const handleOpenAiConcierge = (prompt?: string) => {
     const trimmed = prompt?.trim();
+
     setIsCompareOpen(false);
-    setAiInitialPrompt(trimmed && trimmed.length > 0 ? trimmed : null);
+    setAiInitialPrompt(
+      trimmed && trimmed.length > 0 ? trimmed : null
+    );
     setIsAiOpen(true);
   };
 
+  // Open comparison drawer
   const handleOpenCompare = () => {
     setIsAiOpen(false);
     setIsCompareOpen(true);
   };
 
-  // Compute filtered & sorted global Amazon catalog
+  // Filter and sort products
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
     const filtered = initialProducts.filter((product) => {
-      if (favoritesOnly && !favoriteIds.includes(product.id)) {
+      if (
+        favoritesOnly &&
+        !favoriteIds.includes(product.id)
+      ) {
         return false;
       }
-      if (activeCategory !== "all" && product.categorySlug !== activeCategory) {
+
+      if (
+        activeCategory !== "all" &&
+        product.categorySlug !== activeCategory
+      ) {
         return false;
       }
+
       if (
         activePersona !== "all" &&
         !product.personas.includes(activePersona)
       ) {
         return false;
       }
+
       if (minRating45 && product.rating < 4.5) {
         return false;
       }
-      if (badgeFilter !== "all" && product.verdictBadge !== badgeFilter) {
+
+      if (
+        badgeFilter !== "all" &&
+        product.verdictBadge !== badgeFilter
+      ) {
         return false;
       }
+
       if (query) {
         const specsText = Object.values(product.specs)
           .filter(Boolean)
           .join(" ");
+
         const haystack = [
           product.title,
           product.brand,
@@ -228,15 +288,28 @@ export function StorefrontClient({
         ]
           .join(" ")
           .toLowerCase();
-        if (!haystack.includes(query)) return false;
+
+        if (!haystack.includes(query)) {
+          return false;
+        }
       }
+
       return true;
     });
 
     return [...filtered].sort((a, b) => {
-      if (sortBy === "rating-desc") return b.rating - a.rating;
-      if (sortBy === "reviews-desc") return b.reviewCount - a.reviewCount;
-      if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+      if (sortBy === "rating-desc") {
+        return b.rating - a.rating;
+      }
+
+      if (sortBy === "reviews-desc") {
+        return b.reviewCount - a.reviewCount;
+      }
+
+      if (a.isFeatured !== b.isFeatured) {
+        return a.isFeatured ? -1 : 1;
+      }
+
       return b.rating - a.rating;
     });
   }, [
@@ -259,6 +332,7 @@ export function StorefrontClient({
     badgeFilter !== "all" ||
     favoritesOnly;
 
+  // Reset filters
   const resetAllFilters = () => {
     setActiveCategory("all");
     setActivePersona("all");
@@ -279,8 +353,12 @@ export function StorefrontClient({
         products={initialProducts}
         onOpenAiConcierge={handleOpenAiConcierge}
         favoriteCount={favoriteIds.length}
-        favoritesOnly={favoritesOnly}
-        onToggleFavoritesOnly={() => setFavoritesOnly((prev) => !prev)}
+        showFavoritesOnly={favoritesOnly}
+        onToggleFavoritesOnly={() =>
+          setFavoritesOnly((prev) => !prev)
+        }
+        compareCount={compareItems.length}
+        onOpenCompare={handleOpenCompare}
       />
 
       <EditorialHero
@@ -294,13 +372,17 @@ export function StorefrontClient({
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-16 sm:px-6 sm:pb-14 lg:px-8">
         <SmartFilterBar
           minRating45={minRating45}
-          onToggleMinRating45={() => setMinRating45((v) => !v)}
+          onToggleMinRating45={() =>
+            setMinRating45((prev) => !prev)
+          }
           badgeFilter={badgeFilter}
           onBadgeFilterChange={setBadgeFilter}
           sortBy={sortBy}
           onSortByChange={setSortBy}
           favoritesOnly={favoritesOnly}
-          onToggleFavoritesOnly={() => setFavoritesOnly((v) => !v)}
+          onToggleFavoritesOnly={() =>
+            setFavoritesOnly((prev) => !prev)
+          }
           favoriteCount={favoriteIds.length}
           resultCount={filteredProducts.length}
           hasActiveFilters={hasActiveFilters}
@@ -316,6 +398,7 @@ export function StorefrontClient({
                 Saved Favorites ({favoriteIds.length})
               </strong>
             </span>
+
             <button
               type="button"
               onClick={() => setFavoritesOnly(false)}
@@ -334,12 +417,14 @@ export function StorefrontClient({
                 {CATEGORY_TITLES[activeCategory] ?? activeCategory}
               </strong>
             </span>
+
             <Link
               href={`/best/${activeCategory}`}
               className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-accent hover:underline"
             >
               <span>
-                Open Full Best {CATEGORY_TITLES[activeCategory] ?? activeCategory}{" "}
+                Open Full Best{" "}
+                {CATEGORY_TITLES[activeCategory] ?? activeCategory}{" "}
                 Guide
               </span>
               <ArrowRight className="h-3 w-3" />
@@ -358,8 +443,12 @@ export function StorefrontClient({
                 key={product.id}
                 product={product}
                 isFavorite={favoriteIds.includes(product.id)}
-                onToggleFavorite={() => handleToggleFavorite(product.id)}
-                isCompared={compareItems.some((c) => c.id === product.id)}
+                onToggleFavorite={() =>
+                  handleToggleFavorite(product.id)
+                }
+                isCompared={compareItems.some(
+                  (item) => item.id === product.id
+                )}
                 onToggleCompare={handleToggleCompare}
                 onAskAiAboutProduct={(prod) =>
                   handleOpenAiConcierge(
@@ -372,24 +461,30 @@ export function StorefrontClient({
         ) : (
           <div className="editorial-card flex flex-col items-center justify-center px-6 py-16 text-center">
             <PackageSearch className="h-10 w-10 text-ink-subtle" />
+
             <h3 className="mt-3 text-lg font-bold text-ink">
               {favoritesOnly
                 ? "No saved favorites yet"
                 : "No verified picks match those exact filters"}
             </h3>
+
             <p className="mt-1 max-w-md text-sm text-ink-muted">
               {favoritesOnly
                 ? "Tap the heart icon on any product card to save gear you want to compare or revisit later."
                 : "Try clearing one of your filters or ask our AI Concierge to find a suitable alternative on Amazon."}
             </p>
+
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={resetAllFilters}
                 className="btn-international"
               >
-                {favoritesOnly ? "Browse All Picks" : "Reset All Filters"}
+                {favoritesOnly
+                  ? "Browse All Picks"
+                  : "Reset All Filters"}
               </button>
+
               <button
                 type="button"
                 onClick={() =>
@@ -415,7 +510,9 @@ export function StorefrontClient({
         onOpen={handleOpenCompare}
         onClose={() => setIsCompareOpen(false)}
         onRemoveItem={(id) =>
-          setCompareItems((prev) => prev.filter((item) => item.id !== id))
+          setCompareItems((prev) =>
+            prev.filter((item) => item.id !== id)
+          )
         }
         onClearAll={() => {
           setCompareItems([]);
@@ -427,7 +524,9 @@ export function StorefrontClient({
         isOpen={isAiOpen}
         onClose={() => setIsAiOpen(false)}
         initialPrompt={aiInitialPrompt}
-        onClearInitialPrompt={() => setAiInitialPrompt(null)}
+        onClearInitialPrompt={() =>
+          setAiInitialPrompt(null)
+        }
         comparedIds={compareItems.map((item) => item.id)}
         onToggleCompare={handleToggleCompare}
       />
