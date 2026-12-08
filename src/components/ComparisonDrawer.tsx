@@ -14,12 +14,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Product, RegionCode } from "@/types/product";
+import { Product } from "@/types/product";
 
 interface ComparisonDrawerProps {
   items: Product[];
   isOpen: boolean;
-  activeRegion: RegionCode;
   onOpen: () => void;
   onClose: () => void;
   onRemoveItem: (productId: string) => void;
@@ -83,7 +82,6 @@ function DrawerThumb({
 export function ComparisonDrawer({
   items,
   isOpen,
-  activeRegion,
   onOpen,
   onClose,
   onRemoveItem,
@@ -124,12 +122,10 @@ export function ComparisonDrawer({
     return Array.from(keys);
   }, [items]);
 
-  const isNigeriaRegion = activeRegion === "NG";
-
   return (
     <>
       {!isOpen && items.length > 0 && (
-        <div className="fixed bottom-[5.25rem] left-1/2 z-30 -translate-x-1/2 md:bottom-6">
+        <div className="fixed bottom-6 left-1/2 z-30 -translate-x-1/2">
           <div className="flex items-center gap-3 rounded-full border border-hairline-strong bg-ink px-4 py-2 text-white shadow-lg">
             <div className="flex items-center gap-2 text-xs font-medium whitespace-nowrap">
               <Scale className="h-4 w-4 text-accent" />
@@ -227,13 +223,13 @@ export function ComparisonDrawer({
                     </h3>
                     <p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-muted">
                       Tap the <strong>Compare</strong> button on any 2 or 3
-                      product cards on the storefront to stack their specs,
-                      ratings, and prices side-by-side.
+                      product cards on the storefront to stack their specs and
+                      ratings side-by-side.
                     </p>
                     <button
                       type="button"
                       onClick={onClose}
-                      className="btn-nigeria mt-5 px-5 py-2 text-xs font-semibold"
+                      className="btn-international mt-5 px-5 py-2 text-xs font-semibold"
                     >
                       Browse Verified Picks
                     </button>
@@ -282,51 +278,27 @@ export function ComparisonDrawer({
                       </thead>
 
                       <tbody className="divide-y divide-hairline text-sm">
-                        {/* Rating & Available Store Price Tiers */}
+                        {/* Rating */}
                         <tr>
                           <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
-                            Rating &amp; Tier
+                            Rating
                           </td>
-                          {items.map((product) => {
-                            const tierParts: string[] = [];
-                            if (isNigeriaRegion) {
-                              if (product.hasJumia && product.jumiaPriceTier) {
-                                tierParts.push(`🇳🇬 ${product.jumiaPriceTier}`);
-                              }
-                              if (product.hasAmazon && product.amazonPriceTier) {
-                                tierParts.push(`🌍 ${product.amazonPriceTier}`);
-                              }
-                            } else {
-                              if (product.hasAmazon && product.amazonPriceTier) {
-                                tierParts.push(`🌍 ${product.amazonPriceTier}`);
-                              }
-                              if (product.hasJumia && product.jumiaPriceTier) {
-                                tierParts.push(`🇳🇬 ${product.jumiaPriceTier}`);
-                              }
-                            }
-
-                            return (
-                              <td
-                                key={product.id}
-                                className="px-4 py-3.5 font-mono text-xs"
-                              >
-                                <div className="flex items-center gap-1.5">
-                                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                                  <span className="font-bold text-ink">
-                                    {product.rating.toFixed(1)}
-                                  </span>
-                                  <span className="text-ink-subtle">
-                                    ({product.reviewCount.toLocaleString()})
-                                  </span>
-                                </div>
-                                <div className="mt-1 text-ink-muted">
-                                  {tierParts.length > 0
-                                    ? tierParts.join(" · ")
-                                    : "Check Store"}
-                                </div>
-                              </td>
-                            );
-                          })}
+                          {items.map((product) => (
+                            <td
+                              key={product.id}
+                              className="px-4 py-3.5 font-mono text-xs"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                                <span className="font-bold text-ink">
+                                  {product.rating.toFixed(1)}
+                                </span>
+                                <span className="text-ink-subtle">
+                                  ({product.reviewCount.toLocaleString()})
+                                </span>
+                              </div>
+                            </td>
+                          ))}
                         </tr>
 
                         {/* Dynamic Product Specs */}
@@ -407,67 +379,25 @@ export function ComparisonDrawer({
                           })}
                         </tr>
 
-                        {/* Available Storefront Outbound Affiliate CTAs */}
+                        {/* Global Amazon Outbound Affiliate CTA */}
                         <tr>
                           <td className="py-4 pr-4 align-top font-mono text-xs font-medium text-ink-muted">
                             Buy Direct
                           </td>
                           {items.map((product) => {
                             const slug = encodeURIComponent(product.slug);
-                            const isAmazonPrimary =
-                              !isNigeriaRegion || !product.hasJumia;
-                            const isJumiaPrimary =
-                              isNigeriaRegion || !product.hasAmazon;
-
-                            const amazonBtn = product.hasAmazon ? (
-                              <a
-                                href={`/go/${slug}?store=amazon&src=comparison_drawer`}
-                                target="_blank"
-                                rel="nofollow sponsored noopener noreferrer"
-                                className={
-                                  isAmazonPrimary
-                                    ? "btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-                                    : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
-                                }
-                              >
-                                <span>
-                                  🌍 International · Check Price on Amazon
-                                </span>
-                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                              </a>
-                            ) : null;
-
-                            const jumiaBtn = product.hasJumia ? (
-                              <a
-                                href={`/go/${slug}?store=jumia&src=comparison_drawer`}
-                                target="_blank"
-                                rel="nofollow sponsored noopener noreferrer"
-                                className={
-                                  isJumiaPrimary
-                                    ? "btn-nigeria flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-                                    : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
-                                }
-                              >
-                                <span>🇳🇬 In Nigeria · Buy on Jumia</span>
-                                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                              </a>
-                            ) : null;
 
                             return (
                               <td key={product.id} className="px-4 py-4">
-                                <div className="flex flex-col gap-1.5">
-                                  {isNigeriaRegion ? (
-                                    <>
-                                      {jumiaBtn}
-                                      {amazonBtn}
-                                    </>
-                                  ) : (
-                                    <>
-                                      {amazonBtn}
-                                      {jumiaBtn}
-                                    </>
-                                  )}
-                                </div>
+                                <a
+                                  href={`/go/${slug}?store=amazon&src=comparison_drawer`}
+                                  target="_blank"
+                                  rel="nofollow sponsored noopener noreferrer"
+                                  className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+                                >
+                                  <span>Buy on Amazon</span>
+                                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                                </a>
                               </td>
                             );
                           })}
