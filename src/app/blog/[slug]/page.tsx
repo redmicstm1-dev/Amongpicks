@@ -2,7 +2,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cookies, headers } from "next/headers";
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,31 +27,14 @@ import { BlogReadAloud } from "@/components/BlogReadAloud";
 import { ProductImageGallery } from "@/components/ProductImageGallery";
 import { ShareButton } from "@/components/ShareButton";
 import { Footer } from "@/components/Footer";
-import type { Product, RegionCode } from "@/types/product";
+import { AMAZON_ASSOCIATE_STATEMENT } from "@/components/AffiliateDisclosure";
+import { AFFILIATE_REL } from "@/lib/affiliate";
+import type { Product } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 
 interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
-}
-
-async function detectServerRegion(): Promise<RegionCode> {
-  const cookieStore = await cookies();
-  const cookiePref = cookieStore.get("region_pref")?.value;
-  if (cookiePref === "NG" || cookiePref === "GLOBAL") {
-    return cookiePref;
-  }
-
-  const headerStore = await headers();
-  const country = (
-    headerStore.get("x-vercel-ip-country") ??
-    headerStore.get("cf-ipcountry") ??
-    ""
-  )
-    .trim()
-    .toUpperCase();
-
-  return country === "NG" ? "NG" : "GLOBAL";
 }
 
 function formatPublishedDate(isoString: string): string {
@@ -75,6 +57,7 @@ export async function generateMetadata({
   if (!post) {
     return {
       title: "Article Not Found | AmongPicks",
+      robots: { index: false, follow: false },
     };
   }
 
@@ -107,53 +90,9 @@ export async function generateMetadata({
   };
 }
 
-function FeaturedProductBuyCard({
-  product,
-  region,
-}: {
-  product: Product;
-  region: RegionCode;
-}) {
+function FeaturedProductBuyCard({ product }: { product: Product }) {
   const encodedSlug = encodeURIComponent(product.slug);
-  const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
-  const isJumiaPrimary = region === "NG" || !product.hasAmazon;
-
-  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
-  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
-  const displayTier =
-    region === "NG" ? ngTier ?? globalTier : globalTier ?? ngTier;
-
-  const amazonBtn = product.hasAmazon ? (
-    <a
-      href={`/go/${encodedSlug}?store=amazon&src=article`}
-      target="_blank"
-      rel="nofollow sponsored noopener noreferrer"
-      className={
-        isAmazonPrimary
-          ? "btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
-      }
-    >
-      <span>🌍 Check Price on Amazon</span>
-      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-    </a>
-  ) : null;
-
-  const jumiaBtn = product.hasJumia ? (
-    <a
-      href={`/go/${encodedSlug}?store=jumia&src=article`}
-      target="_blank"
-      rel="nofollow sponsored noopener noreferrer"
-      className={
-        isJumiaPrimary
-          ? "btn-nigeria flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
-      }
-    >
-      <span>🇳🇬 Buy on Jumia</span>
-      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-    </a>
-  ) : null;
+  const displayTier = product.hasAmazon ? product.amazonPriceTier : undefined;
 
   return (
     <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 transition-colors hover:border-[#D4D4D8]">
@@ -178,7 +117,10 @@ function FeaturedProductBuyCard({
                 {product.verdictBadge}
               </span>
             )}
-            <span className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#18181B]">
+            <span
+              title="AmongPicks editorial rating"
+              className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#18181B]"
+            >
               <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
               {product.rating.toFixed(1)}
             </span>
@@ -204,18 +146,16 @@ function FeaturedProductBuyCard({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-col gap-1.5">
-        {region === "NG" ? (
-          <>
-            {jumiaBtn}
-            {amazonBtn}
-          </>
-        ) : (
-          <>
-            {amazonBtn}
-            {jumiaBtn}
-          </>
-        )}
+      <div className="mt-3">
+        <a
+          href={`/go/${encodedSlug}?store=amazon&src=article`}
+          target="_blank"
+          rel={AFFILIATE_REL}
+          className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+        >
+          <span>View on Amazon</span>
+          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+        </a>
       </div>
     </div>
   );
@@ -224,11 +164,10 @@ function FeaturedProductBuyCard({
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const { slug } = await params;
 
-  const [post, allPosts, allProducts, region] = await Promise.all([
+  const [post, allPosts, allProducts] = await Promise.all([
     getBlogPostBySlug(slug),
     getPublishedBlogPosts(),
     getPublishedProducts(),
-    detectServerRegion(),
   ]);
 
   if (!post) {
@@ -251,15 +190,17 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     post.contentHtml
   );
 
-  // Resolve products featured in this post (fallback to top 2 featured catalog picks)
+  // Amazon-only catalog: only products with an Amazon link can be featured.
+  const amazonProducts = allProducts.filter((p) => p.hasAmazon);
+
   const matchedProducts = post.relatedProductSlugs
-    .map((pSlug) => allProducts.find((p) => p.slug === pSlug))
+    .map((pSlug) => amazonProducts.find((p) => p.slug === pSlug))
     .filter((p): p is Product => Boolean(p));
 
   const featuredGear =
     matchedProducts.length > 0
       ? matchedProducts
-      : allProducts.filter((p) => p.isFeatured).slice(0, 2);
+      : amazonProducts.filter((p) => p.isFeatured).slice(0, 2);
 
   const moreArticles = allPosts
     .filter((item) => item.slug !== post.slug)
@@ -274,7 +215,6 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
-      {/* XSS-Safe BlogPosting & Breadcrumb JSON-LD */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(articleJsonLd) }}
@@ -284,7 +224,6 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
 
-      {/* Sticky Editorial Top Header */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
@@ -300,7 +239,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               className="hidden items-center gap-1.5 text-xs font-medium text-[#52525B] transition-colors hover:text-[#18181B] sm:inline-flex"
             >
               <BookOpen className="h-3.5 w-3.5 text-[#EA580C]" />
-              <span>Lab Journal</span>
+              <span>Guides</span>
             </Link>
           </div>
 
@@ -314,7 +253,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             </Link>
             <Link
               href="/"
-              className="btn-nigeria hidden items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold sm:inline-flex"
+              className="btn-international hidden items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold sm:inline-flex"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span>Shop Picks</span>
@@ -324,25 +263,24 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        {/* Subtle Top-of-Page Affiliate Disclosure */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 py-2.5 text-xs text-[#52525B]">
+        {/* Affiliate disclosure: placed above all content and affiliate links */}
+        <div
+          role="note"
+          className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 py-2.5 text-xs text-[#52525B]"
+        >
           <p>
-            <span className="font-semibold text-[#18181B]">
-              Editorial Independence:
-            </span>{" "}
-            As an Amazon Associate and Jumia partner, AmongPicks may earn from
-            qualifying purchases linked inside this guide at no extra cost to
-            you.
+            <span className="font-semibold text-[#18181B]">Disclosure:</span>{" "}
+            {AMAZON_ASSOCIATE_STATEMENT} If you buy through links in this
+            guide, we may earn a commission at no extra cost to you.
           </p>
           <Link
             href="/affiliate-disclosure"
             className="font-mono text-[11px] font-medium text-[#18181B] underline underline-offset-4 hover:text-[#EA580C]"
           >
-            Disclosure
+            Full disclosure
           </Link>
         </div>
 
-        {/* Breadcrumbs */}
         <nav
           aria-label="Breadcrumb"
           className="mb-6 flex flex-wrap items-center gap-2 font-mono text-xs text-[#71717A]"
@@ -365,9 +303,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           <span className="truncate text-[#18181B]">{post.title}</span>
         </nav>
 
-        {/* Main 12-Col Editorial Grid */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Article Column (8 cols) */}
           <article className="space-y-6 lg:col-span-8">
             <header className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -409,13 +345,11 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               </div>
             </header>
 
-            {/* AI Read-Aloud Editorial Host Player */}
             <BlogReadAloud
               sections={speakableSections}
               estimatedMinutes={post.readTimeMinutes}
             />
 
-            {/* Optional Multi-Image + Video Media Viewer */}
             {hasVisualMedia && (
               <section className="rounded-2xl border border-[#E4E4E7] bg-white p-4 sm:p-5">
                 <ProductImageGallery
@@ -427,7 +361,6 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               </section>
             )}
 
-            {/* Sanitized Rich-Text Article Body */}
             <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-8">
               <div
                 dangerouslySetInnerHTML={{ __html: post.contentHtml }}
@@ -451,7 +384,6 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               )}
             </div>
 
-            {/* Bottom Shop-the-Gear Section (Back Links to Purchase on Storefront/Retailers) */}
             {featuredGear.length > 0 && (
               <section
                 aria-label="Shop Featured Gear"
@@ -463,24 +395,28 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                       Ready to Upgrade?
                     </span>
                     <h2 className="mt-0.5 font-display text-lg font-bold text-[#18181B]">
-                      Shop the Gear Featured in This Guide
+                      Gear Featured in This Guide
                     </h2>
                   </div>
                   <Link
                     href="/"
                     className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#18181B] underline underline-offset-4 hover:text-[#EA580C]"
                   >
-                    <span>Browse Full Store</span>
+                    <span>Browse All Picks</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
+
+                <p className="mt-2 text-[11px] text-[#71717A]">
+                  {AMAZON_ASSOCIATE_STATEMENT} Prices and availability are
+                  shown on Amazon and may change.
+                </p>
 
                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {featuredGear.map((product) => (
                     <FeaturedProductBuyCard
                       key={product.id}
                       product={product}
-                      region={region}
                     />
                   ))}
                 </div>
@@ -488,17 +424,16 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             )}
           </article>
 
-          {/* Sticky Right Sidebar: Direct Buy Links & Related Guides */}
           <aside className="space-y-6 lg:col-span-4">
             {featuredGear.length > 0 && (
               <div className="rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] p-5 lg:sticky lg:top-24">
                 <div className="mb-3 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#18181B]">
                     <ShoppingBag className="h-3.5 w-3.5 text-[#EA580C]" />
-                    <span>Verified Gear Mentioned</span>
+                    <span>Gear Mentioned</span>
                   </span>
                   <span className="font-mono text-[10px] text-[#71717A]">
-                    {region === "NG" ? "🇳🇬 NG" : "🌍 Global"}
+                    Amazon
                   </span>
                 </div>
 
@@ -507,7 +442,6 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                     <FeaturedProductBuyCard
                       key={`aside-${product.id}`}
                       product={product}
-                      region={region}
                     />
                   ))}
                 </div>
@@ -516,7 +450,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                   href="/"
                   className="btn-region-secondary mt-4 flex w-full items-center justify-center gap-1.5 py-2 text-xs font-semibold"
                 >
-                  <span>Compare All Verified Picks</span>
+                  <span>Browse All Picks</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -525,7 +459,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             {moreArticles.length > 0 && (
               <div className="rounded-2xl border border-[#E4E4E7] bg-white p-5">
                 <h2 className="font-display text-base font-bold text-[#18181B]">
-                  More Lab Journal Guides
+                  More Guides
                 </h2>
                 <div className="mt-3.5 space-y-3">
                   {moreArticles.map((other) => (
