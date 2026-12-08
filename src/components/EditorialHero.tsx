@@ -42,7 +42,6 @@ export function EditorialHero({
   activePersona,
   onSelectPersona,
   onLaunchAiWithPrompt,
-  totalVerifiedCount,
   featuredProducts = [],
 }: EditorialHeroProps) {
   const [aiInput, setAiInput] = useState("");
@@ -92,18 +91,7 @@ export function EditorialHero({
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Left Column: Brand Value Proposition & AI Product Discovery */}
           <div className="lg:col-span-6">
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-hairline bg-canvas px-3 py-1">
-              <span className="inline-flex h-2 w-2 rounded-full bg-[#15803D]" />
-              <span className="font-mono text-[11px] font-semibold tracking-wide text-ink uppercase">
-                {totalVerifiedCount} Products to Explore
-              </span>
-              <span className="text-hairline-strong">·</span>
-              <span className="font-mono text-[11px] text-ink-muted">
-                Global Amazon Storefront
-              </span>
-            </div>
-
-            <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl lg:text-[2.85rem] lg:leading-[1.08]">
+            <h1 className="font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl lg:text-[2.85rem] lg:leading-[1.08]">
               Discover Better Gear for{" "}
               <span className="text-accent">Everyday Life.</span>
             </h1>
