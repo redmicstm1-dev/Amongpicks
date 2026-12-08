@@ -390,7 +390,6 @@ export default async function AdminBlogPage({ searchParams }: AdminBlogPageProps
     slug: p.slug,
     title: p.title,
     hasAmazon: p.hasAmazon,
-    hasJumia: p.hasJumia,
   }));
 
   const toastKey = `${params.error ?? ""}|${params.notice ?? ""}`;
@@ -470,8 +469,8 @@ export default async function AdminBlogPage({ searchParams }: AdminBlogPageProps
               Editorial Blog Management ({posts.length} articles)
             </h1>
             <p className="text-xs text-[#71717A]">
-              Publish buying guides, blackout blueprints, and creator setup
-              articles with rich media and affiliate buy cards.
+              Publish buying guides, portable power blueprints, and creator setup
+              articles with rich media and Amazon affiliate cards.
             </p>
           </div>
 
@@ -666,7 +665,7 @@ export default async function AdminBlogPage({ searchParams }: AdminBlogPageProps
                   : "Write New Editorial Article"}
               </h2>
               <p className="text-xs text-[#71717A]">
-                Rich text, inline photos &amp; videos, and linked affiliate gear
+                Rich text, inline photos &amp; videos, and linked Amazon gear
                 automatically render with AI Read-Aloud &amp; JSON-LD SEO.
               </p>
             </div>
