@@ -1,3 +1,4 @@
+
 // File: src/components/Navbar.tsx
 "use client";
 
@@ -16,7 +17,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { Product } from "@/types/product";
+import type { Product } from "@/types/product";
 
 interface NavbarProps {
   activeCategory: string;
@@ -33,7 +34,7 @@ interface NavbarProps {
 }
 
 const CATEGORIES = [
-  { slug: "all", label: "All Verified Picks" },
+  { slug: "all", label: "All Products" },
   { slug: "power-banks", label: "Power Banks" },
   { slug: "power-stations", label: "Power Stations" },
   { slug: "gan-chargers", label: "GaN Chargers" },
@@ -60,7 +61,8 @@ export function Navbar({
   const categoryDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const activeCategoryLabel =
-    CATEGORIES.find((cat) => cat.slug === activeCategory)?.label ?? "Categories";
+    CATEGORIES.find((cat) => cat.slug === activeCategory)?.label ??
+    "Categories";
 
   useEffect(() => {
     if (!isCategoryMenuOpen) return;
@@ -80,21 +82,24 @@ export function Navbar({
 
     document.addEventListener("mousedown", handleClickOutside);
     window.addEventListener("keydown", handleKeyDown);
+
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isCategoryMenuOpen]);
 
-  // Lock body scroll when mobile hamburger drawer is open
+  // Lock body scroll when mobile hamburger drawer is open.
   useEffect(() => {
     if (!isMobileMenuOpen) return;
+
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") setIsMobileMenuOpen(false);
     };
+
     window.addEventListener("keydown", onEsc);
 
     return () => {
@@ -108,6 +113,7 @@ export function Navbar({
       ? products
           .filter((p) => {
             const q = searchQuery.trim().toLowerCase();
+
             return (
               p.title.toLowerCase().includes(q) ||
               p.brand.toLowerCase().includes(q) ||
@@ -186,8 +192,10 @@ export function Navbar({
                     <div className="border-b border-hairline bg-canvas px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">
                       Categories
                     </div>
+
                     {CATEGORIES.map((cat) => {
                       const isActive = activeCategory === cat.slug;
+
                       return (
                         <button
                           key={cat.slug}
@@ -215,6 +223,7 @@ export function Navbar({
               <div className="relative flex-1">
                 <div className="relative flex items-center">
                   <Search className="pointer-events-none absolute left-3 h-4 w-4 text-ink-subtle" />
+
                   <input
                     type="text"
                     value={searchQuery}
@@ -223,9 +232,10 @@ export function Navbar({
                       setTimeout(() => setIsSearchFocused(false), 180)
                     }
                     onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="Search verified gear (Anker, EcoFlow, Ugreen)..."
+                    placeholder="Search products (Anker, EcoFlow, Ugreen)..."
                     className="h-9 w-full rounded-lg border border-hairline bg-white pl-9 pr-8 text-sm text-ink placeholder:text-ink-subtle focus:border-ink focus:outline-none"
                   />
+
                   {searchQuery && (
                     <button
                       type="button"
@@ -241,8 +251,9 @@ export function Navbar({
                 {isSearchFocused && predictiveResults.length > 0 && (
                   <div className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-hairline bg-white shadow-sm">
                     <div className="border-b border-hairline bg-canvas px-3 py-1.5 font-mono text-[11px] uppercase text-ink-subtle">
-                      Verified Matches
+                      Matching Products
                     </div>
+
                     <ul>
                       {predictiveResults.map((item) => (
                         <li key={item.id}>
@@ -258,6 +269,7 @@ export function Navbar({
                                 {item.brand} · ★ {item.rating.toFixed(1)}
                               </p>
                             </div>
+
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-verified" />
                           </Link>
                         </li>
@@ -279,14 +291,16 @@ export function Navbar({
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-ink-muted transition hover:bg-surface-subtle hover:text-ink"
                 >
                   <BookOpen className="h-3.5 w-3.5 text-accent" />
-                  <span>Blog</span>
+                  <span>Insights</span>
                 </Link>
+
                 <Link
                   href="/about"
                   className="inline-flex h-9 items-center rounded-lg px-2.5 text-xs font-medium text-ink-muted transition hover:bg-surface-subtle hover:text-ink"
                 >
                   About
                 </Link>
+
                 <Link
                   href="/contact"
                   className="inline-flex h-9 items-center rounded-lg px-2.5 text-xs font-medium text-ink-muted transition hover:bg-surface-subtle hover:text-ink"
@@ -312,11 +326,13 @@ export function Navbar({
                     showFavoritesOnly
                       ? "fill-red-500 text-red-500"
                       : favoriteCount > 0
-                      ? "fill-red-500/20 text-red-500"
-                      : "text-ink-muted"
+                        ? "fill-red-500/20 text-red-500"
+                        : "text-ink-muted"
                   }`}
                 />
+
                 <span className="hidden sm:inline">Saved</span>
+
                 {favoriteCount > 0 && (
                   <span className="rounded-full bg-ink px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
                     {favoriteCount}
@@ -330,7 +346,7 @@ export function Navbar({
                 className="inline-flex h-9 items-center gap-1 rounded-lg border border-hairline bg-white px-2.5 text-xs font-semibold text-ink transition hover:border-ink lg:hidden"
               >
                 <BookOpen className="h-3.5 w-3.5 text-accent" />
-                <span>Blog</span>
+                <span>Insights</span>
               </Link>
 
               <button
@@ -348,15 +364,17 @@ export function Navbar({
           <div className="pb-2.5 md:hidden">
             <div className="relative flex items-center">
               <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-ink-subtle" />
+
               <input
                 type="text"
                 value={searchQuery}
                 onFocus={() => setIsSearchFocused(true)}
                 onBlur={() => setTimeout(() => setIsSearchFocused(false), 180)}
                 onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search verified gear..."
+                placeholder="Search products..."
                 className="h-9 w-full rounded-lg border border-hairline bg-white pl-8 pr-8 text-xs text-ink placeholder:text-ink-subtle focus:border-ink focus:outline-none sm:text-sm"
               />
+
               {searchQuery && (
                 <button
                   type="button"
@@ -371,8 +389,9 @@ export function Navbar({
               {isSearchFocused && predictiveResults.length > 0 && (
                 <div className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-hairline bg-white shadow-sm">
                   <div className="border-b border-hairline bg-canvas px-3 py-1.5 font-mono text-[10px] uppercase text-ink-subtle">
-                    Verified Matches
+                    Matching Products
                   </div>
+
                   <ul>
                     {predictiveResults.map((item) => (
                       <li key={item.id}>
@@ -388,6 +407,7 @@ export function Navbar({
                               {item.brand} · ★ {item.rating.toFixed(1)}
                             </p>
                           </div>
+
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-verified" />
                         </Link>
                       </li>
@@ -423,6 +443,7 @@ export function Navbar({
                 >
                   Among<span className="text-accent">Picks</span>
                 </Link>
+
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
@@ -473,11 +494,13 @@ export function Navbar({
               {/* Categories */}
               <div>
                 <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">
-                  Shop Categories
+                  Explore Categories
                 </p>
+
                 <div className="space-y-1">
                   {CATEGORIES.map((cat) => {
                     const isActive = activeCategory === cat.slug;
+
                     return (
                       <button
                         key={cat.slug}
@@ -500,16 +523,18 @@ export function Navbar({
               {/* Editorial & Company Pages */}
               <div className="border-t border-hairline pt-4">
                 <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">
-                  Pages &amp; Info
+                  Pages &amp; Information
                 </p>
+
                 <div className="space-y-1 text-sm font-medium">
                   <Link
                     href="/blog"
                     onClick={() => setIsMobileMenuOpen(false)}
                     className="block rounded-lg px-3 py-2 text-ink hover:bg-canvas"
                   >
-                    Lab Journal &amp; Blog
+                    Insights &amp; Buying Guides
                   </Link>
+
                   <Link
                     href="/about"
                     onClick={() => setIsMobileMenuOpen(false)}
@@ -517,6 +542,7 @@ export function Navbar({
                   >
                     About AmongPicks
                   </Link>
+
                   <Link
                     href="/contact"
                     onClick={() => setIsMobileMenuOpen(false)}
@@ -524,6 +550,7 @@ export function Navbar({
                   >
                     Contact &amp; Socials
                   </Link>
+
                   <Link
                     href="/affiliate-disclosure"
                     onClick={() => setIsMobileMenuOpen(false)}
