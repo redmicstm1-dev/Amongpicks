@@ -1,4 +1,4 @@
-// File: src/app/page.tsx
+
 import { getPublishedProducts } from "@/lib/supabase/server";
 import type {
   BadgeFilter,
@@ -45,7 +45,9 @@ const VALID_SORTS = new Set<SortOption>([
   "reviews-desc",
 ]);
 
-export default async function HomePage({ searchParams }: HomePageProps) {
+export default async function HomePage({
+  searchParams,
+}: HomePageProps) {
   let products: Product[] = [];
   let query: Awaited<HomePageProps["searchParams"]> = {};
 
@@ -60,19 +62,27 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const initialFilters = {
     query:
-      typeof query.q === "string" ? query.q.trim().slice(0, 100) : "",
+      typeof query.q === "string"
+        ? query.q.trim().slice(0, 100)
+        : "",
+
     category:
       typeof query.category === "string" && query.category.trim()
         ? query.category.trim().toLowerCase()
         : "all",
+
     persona: VALID_PERSONAS.has(query.persona as PersonaTag)
       ? (query.persona as PersonaTag)
       : "all",
+
     minRating45: query.rating === "45",
+
     badge: VALID_BADGES.has(query.badge as BadgeFilter)
       ? (query.badge as BadgeFilter)
       : "all",
+
     favoritesOnly: query.saved === "1",
+
     sortBy: VALID_SORTS.has(query.sort as SortOption)
       ? (query.sort as SortOption)
       : "featured",
