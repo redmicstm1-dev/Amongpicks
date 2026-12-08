@@ -18,12 +18,11 @@ import {
   Star,
   X,
 } from "lucide-react";
-import type { Product, RegionCode } from "@/types/product";
+import type { Product } from "@/types/product";
 
 export interface AiConciergeDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-  region: RegionCode;
   initialPrompt?: string | null;
   onClearInitialPrompt?: () => void;
   comparedIds?: string[];
@@ -31,7 +30,6 @@ export interface AiConciergeDrawerProps {
 }
 
 interface RecommendToolOutput {
-  region?: RegionCode;
   products?: Product[];
 }
 
@@ -41,18 +39,11 @@ interface ParsedToolInvocation {
   products: Product[];
 }
 
-const PROMPT_CHIPS_GLOBAL: string[] = [
-  "Airline-approved 140W power bank for MacBook Pro",
-  "Best 100W GaN charger to replace 3 travel bricks",
+const PROMPT_CHIPS: string[] = [
+  "Airline-safe 140W USB-C power bank for laptops",
+  "Compact 100W GaN charger to replace multiple bricks",
   "Portable LiFePO4 power station for home office backup",
-  "Cleanest creator desk charging station under $$",
-];
-
-const PROMPT_CHIPS_NG: string[] = [
-  "Best power bank for 3-day blackouts & router backup",
-  "Quiet power station for Starlink & remote work desk",
-  "Fastest 100W GaN charger for MacBook + iPhone",
-  "ANC headphones that block generator noise",
+  "Clean multi-device creator desk charging hub",
 ];
 
 function parseToolInvocationRecord(raw: unknown): ParsedToolInvocation | null {
@@ -119,12 +110,10 @@ function FormattedAssistantText({ text }: { text: string }) {
 
 function ConciergeProductMiniCard({
   product,
-  region,
   isCompared,
   onToggleCompare,
 }: {
   product: Product;
-  region: RegionCode;
   isCompared: boolean;
   onToggleCompare?: (product: Product) => void;
 }) {
@@ -132,52 +121,9 @@ function ConciergeProductMiniCard({
     .filter(([, val]) => typeof val === "string" && val.trim().length > 0)
     .slice(0, 2);
 
-  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
-  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
-  const activeTier =
-    region === "NG" ? ngTier ?? globalTier : globalTier ?? ngTier;
-
   const amazonHref = `/go/${encodeURIComponent(
     product.slug
   )}?store=amazon&src=ai_concierge`;
-  const jumiaHref = `/go/${encodeURIComponent(
-    product.slug
-  )}?store=jumia&src=ai_concierge`;
-
-  const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
-  const isJumiaPrimary = region === "NG" || !product.hasAmazon;
-
-  const amazonButton = product.hasAmazon ? (
-    <a
-      href={amazonHref}
-      target="_blank"
-      rel="nofollow sponsored noopener noreferrer"
-      className={
-        isAmazonPrimary
-          ? "btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
-      }
-    >
-      <span>🌍 International · Check Price on Amazon</span>
-      <ExternalLink className="h-3 w-3 shrink-0" />
-    </a>
-  ) : null;
-
-  const jumiaButton = product.hasJumia ? (
-    <a
-      href={jumiaHref}
-      target="_blank"
-      rel="nofollow sponsored noopener noreferrer"
-      className={
-        isJumiaPrimary
-          ? "btn-nigeria flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-medium"
-      }
-    >
-      <span>🇳🇬 In Nigeria · Buy on Jumia</span>
-      <ExternalLink className="h-3 w-3 shrink-0" />
-    </a>
-  ) : null;
 
   return (
     <div className="rounded-xl border border-[#E4E4E7] bg-white p-3 transition-colors hover:border-[#D4D4D8]">
@@ -206,9 +152,6 @@ function ConciergeProductMiniCard({
               <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
               {product.rating.toFixed(1)}
             </span>
-            {activeTier && (
-              <span className="spec-badge text-[11px]">{activeTier}</span>
-            )}
           </div>
 
           <Link
@@ -262,19 +205,17 @@ function ConciergeProductMiniCard({
         )}
       </div>
 
-      {/* Explicit Direct CTAs: Renders ONLY buttons for supplied store links */}
-      <div className="mt-3 flex flex-col gap-1.5">
-        {region === "NG" ? (
-          <>
-            {jumiaButton}
-            {amazonButton}
-          </>
-        ) : (
-          <>
-            {amazonButton}
-            {jumiaButton}
-          </>
-        )}
+      {/* Global Amazon Outbound Affiliate CTA */}
+      <div className="mt-3">
+        <a
+          href={amazonHref}
+          target="_blank"
+          rel="nofollow sponsored noopener noreferrer"
+          className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+        >
+          <span>Buy on Amazon</span>
+          <ExternalLink className="h-3 w-3 shrink-0" />
+        </a>
       </div>
     </div>
   );
@@ -283,19 +224,13 @@ function ConciergeProductMiniCard({
 export function AiConciergeDrawer({
   isOpen,
   onClose,
-  region,
   initialPrompt,
   onClearInitialPrompt,
   comparedIds = [],
   onToggleCompare,
 }: AiConciergeDrawerProps) {
-  const regionRef = useRef<RegionCode>(region);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    regionRef.current = region;
-  }, [region]);
 
   const {
     messages,
@@ -309,10 +244,7 @@ export function AiConciergeDrawer({
     setMessages,
   } = useChat({
     api: "/api/concierge",
-    body: { region },
   });
-
-  const promptChips = region === "NG" ? PROMPT_CHIPS_NG : PROMPT_CHIPS_GLOBAL;
 
   useEffect(() => {
     if (!isOpen || !initialPrompt || isLoading) return;
@@ -320,10 +252,7 @@ export function AiConciergeDrawer({
     if (!trimmed) return;
 
     onClearInitialPrompt?.();
-    void append(
-      { role: "user", content: trimmed },
-      { body: { region: regionRef.current } }
-    );
+    void append({ role: "user", content: trimmed });
   }, [isOpen, initialPrompt, isLoading, append, onClearInitialPrompt]);
 
   useEffect(() => {
@@ -359,12 +288,12 @@ export function AiConciergeDrawer({
   const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!input.trim() || isLoading) return;
-    handleSubmit(e, { body: { region } });
+    handleSubmit(e);
   };
 
   const handleChipClick = (promptText: string) => {
     if (isLoading) return;
-    void append({ role: "user", content: promptText }, { body: { region } });
+    void append({ role: "user", content: promptText });
   };
 
   const handleResetChat = () => {
@@ -412,11 +341,11 @@ export function AiConciergeDrawer({
                       AmongPicks Concierge
                     </h2>
                     <span className="shrink-0 whitespace-nowrap rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#52525B]">
-                      {region === "NG" ? "🇳🇬 Nigeria" : "🌍 Global"}
+                      Global Amazon
                     </span>
                   </div>
                   <p className="truncate text-[11px] text-[#71717A]">
-                    Grounded in our lab-vetted Tech &amp; Power catalog
+                    Grounded in our curated Tech &amp; Power catalog
                   </p>
                 </div>
               </div>
@@ -450,20 +379,20 @@ export function AiConciergeDrawer({
                 <div className="space-y-5">
                   <div className="rounded-xl border border-[#E4E4E7] bg-white p-4">
                     <p className="font-display text-sm font-semibold text-[#18181B]">
-                      Tell me your setup, budget tier, or power challenge.
+                      Tell me your setup, device wattage, or charging needs.
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-                      I only recommend gear we&apos;ve vetted in the AmongPicks
-                      catalog—with direct buying links for available stores.
+                      I recommend gear from the AmongPicks catalog with direct
+                      links to check live availability on Amazon.
                     </p>
                   </div>
 
                   <div>
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                      Quick {region === "NG" ? "Nigeria" : "Global"} Prompts
+                      Quick Gear Prompts
                     </p>
                     <div className="grid grid-cols-1 gap-2">
-                      {promptChips.map((chip) => (
+                      {PROMPT_CHIPS.map((chip) => (
                         <button
                           key={chip}
                           type="button"
@@ -532,7 +461,7 @@ export function AiConciergeDrawer({
                                 >
                                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
                                   <span>
-                                    Checking AmongPicks tested catalog...
+                                    Checking AmongPicks catalog...
                                   </span>
                                 </div>
                               );
@@ -548,7 +477,6 @@ export function AiConciergeDrawer({
                                     <ConciergeProductMiniCard
                                       key={product.slug}
                                       product={product}
-                                      region={region}
                                       isCompared={comparedIds.includes(
                                         product.id
                                       )}
@@ -586,7 +514,7 @@ export function AiConciergeDrawer({
                             >
                               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
                               <span>
-                                Checking AmongPicks tested catalog...
+                                Checking AmongPicks catalog...
                               </span>
                             </div>
                           );
@@ -601,7 +529,6 @@ export function AiConciergeDrawer({
                               <ConciergeProductMiniCard
                                 key={product.slug}
                                 product={product}
-                                region={region}
                                 isCompared={comparedIds.includes(product.id)}
                                 onToggleCompare={onToggleCompare}
                               />
@@ -623,7 +550,7 @@ export function AiConciergeDrawer({
               {isLoading && (
                 <div className="flex items-center gap-2 px-1 font-mono text-xs text-[#71717A]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
-                  <span>Analyzing specs &amp; available stores...</span>
+                  <span>Analyzing specs &amp; Amazon options...</span>
                 </div>
               )}
 
@@ -636,7 +563,7 @@ export function AiConciergeDrawer({
                     </p>
                     <p className="mt-0.5 text-red-700">
                       {error.message ||
-                        "Verify your Gemini or OpenAI API key in .env.local and try again."}
+                        "Verify your AI API key in .env.local and try again."}
                     </p>
                   </div>
                 </div>
@@ -656,11 +583,7 @@ export function AiConciergeDrawer({
                   type="text"
                   value={input}
                   onChange={handleInputChange}
-                  placeholder={
-                    region === "NG"
-                      ? "Ask about power banks, Starlink backup, Jumia gear..."
-                      : "Ask about 140W USB-C power banks, GaN chargers..."
-                  }
+                  placeholder="Ask about 140W USB-C power banks, GaN chargers, desk hubs..."
                   disabled={isLoading}
                   className="h-10 flex-1 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 text-sm text-[#18181B] placeholder:text-[#71717A] focus:border-[#18181B] focus:bg-white focus:outline-none disabled:opacity-60"
                 />
@@ -687,7 +610,7 @@ export function AiConciergeDrawer({
               </form>
 
               <p className="mt-2 text-center font-mono text-[10px] text-[#71717A]">
-                Price tiers only · Live prices verified on Amazon &amp; Jumia
+                Affiliate disclosure: As an Amazon Associate, AmongPicks earns from qualifying purchases
               </p>
             </footer>
           </motion.aside>
