@@ -9,7 +9,6 @@ import {
   BatteryCharging,
   Briefcase,
   CheckCircle2,
-  DollarSign,
   ExternalLink,
   Laptop,
   Plane,
@@ -18,10 +17,9 @@ import {
   Star,
 } from "lucide-react";
 import { SEED_PRODUCTS } from "@/data/seedProducts";
-import type { PersonaTag, Product, RegionCode } from "@/types/product";
+import type { PersonaTag, Product } from "@/types/product";
 
 interface EditorialHeroProps {
-  activeRegion: RegionCode;
   activePersona: PersonaTag;
   onSelectPersona: (persona: PersonaTag) => void;
   onLaunchAiWithPrompt: (prompt: string) => void;
@@ -35,32 +33,13 @@ const PERSONAS: {
   icon: ComponentType<{ className?: string }>;
 }[] = [
   { id: "all", label: "All Verified Picks", icon: CheckCircle2 },
-  { id: "under-100", label: "Under $100 / Budget", icon: DollarSign },
   { id: "home-backup", label: "Home Office Backup", icon: BatteryCharging },
   { id: "creator-desk", label: "Creator Desk", icon: Briefcase },
   { id: "laptop-power", label: "100W+ Laptop Power", icon: Laptop },
   { id: "travel-edc", label: "Travel & Daily Carry", icon: Plane },
 ];
 
-function resolvePrimaryStore(
-  product: Product | undefined,
-  region: RegionCode
-): "amazon" | "jumia" | null {
-  if (!product) return null;
-
-  if (region === "NG") {
-    if (product.hasJumia) return "jumia";
-    if (product.hasAmazon) return "amazon";
-    return null;
-  }
-
-  if (product.hasAmazon) return "amazon";
-  if (product.hasJumia) return "jumia";
-  return null;
-}
-
 export function EditorialHero({
-  activeRegion,
   activePersona,
   onSelectPersona,
   onLaunchAiWithPrompt,
@@ -86,9 +65,7 @@ export function EditorialHero({
     e.preventDefault();
     if (!aiInput.trim()) {
       onLaunchAiWithPrompt(
-        activeRegion === "NG"
-          ? "Recommend the best fast-charging power bank available on Jumia Nigeria for phones and laptops."
-          : "Recommend the best 100W power bank under $100 for laptop and travel."
+        "Recommend a reliable USB-C power bank or wall charger on Amazon for laptops and everyday travel."
       );
       return;
     }
@@ -107,14 +84,6 @@ export function EditorialHero({
     window.scrollBy({ top: 520, behavior: "smooth" });
   };
 
-  const spotlightStore = resolvePrimaryStore(spotlight, activeRegion);
-  const spotlightTier = spotlight
-    ? spotlightStore === "jumia"
-      ? spotlight.jumiaPriceTier
-      : spotlightStore === "amazon"
-      ? spotlight.amazonPriceTier
-      : undefined
-    : undefined;
   const spotlightSpec = spotlight
     ? Object.values(spotlight.specs).find(Boolean)
     : undefined;
@@ -123,36 +92,29 @@ export function EditorialHero({
     <section className="border-b border-hairline bg-white">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-14">
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Left Column: Storefront Value Proposition, Primary Buttons & AI Matcher */}
+          {/* Left Column: Global Storefront Value Proposition, Primary Buttons & AI Matcher */}
           <div className="lg:col-span-6">
             <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-hairline bg-canvas px-3 py-1">
               <span className="inline-flex h-2 w-2 rounded-full bg-[#15803D]" />
               <span className="font-mono text-[11px] font-semibold tracking-wide text-ink uppercase">
-                {totalVerifiedCount} Lab-Vetted Picks
+                {totalVerifiedCount} Curated Picks
               </span>
               <span className="text-hairline-strong">·</span>
               <span className="font-mono text-[11px] text-ink-muted">
-                {activeRegion === "NG"
-                  ? "🇳🇬 Nigeria (Jumia) + 🌍 Global"
-                  : "🌍 Global (Amazon) + 🇳🇬 Nigeria"}
+                Global Amazon Storefront
               </span>
             </div>
 
             <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl lg:text-[2.85rem] lg:leading-[1.08]">
-              Power &amp; Desk Gear That Actually{" "}
-              <span className="text-accent">Holds Its Charge.</span>
+              Power &amp; Desk Gear Built for{" "}
+              <span className="text-accent">Everyday Reliability.</span>
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-muted sm:text-[17px]">
-              Skip the fake 5-star listings. Shop independently benchmarked
-              power banks, GaN chargers, and LiFePO4 backup stations—with direct
-              buying links for{" "}
-              <strong className="font-semibold text-ink">
-                {activeRegion === "NG"
-                  ? "Jumia Nigeria & Amazon Global"
-                  : "Amazon Global & Jumia Nigeria"}
-              </strong>
-              .
+              Compare practical power banks, GaN chargers, creator desk hubs, and
+              portable power stations—with direct links to{" "}
+              <strong className="font-semibold text-ink">Amazon</strong> for
+              global shoppers.
             </p>
 
             {/* Storefront Primary & Secondary CTA Buttons */}
@@ -160,13 +122,9 @@ export function EditorialHero({
               <button
                 type="button"
                 onClick={handleScrollToCatalog}
-                className={
-                  activeRegion === "NG"
-                    ? "btn-nigeria inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold"
-                    : "btn-international inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold"
-                }
+                className="btn-international inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold"
               >
-                <span>Shop Verified Picks</span>
+                <span>Explore Verified Picks</span>
                 <ArrowDownRight className="h-4 w-4" />
               </button>
 
@@ -174,9 +132,7 @@ export function EditorialHero({
                 type="button"
                 onClick={() =>
                   onLaunchAiWithPrompt(
-                    activeRegion === "NG"
-                      ? "What is the best power setup for my home office and phone backup in Nigeria?"
-                      : "Help me pick the best USB-C power bank or GaN charger for my laptop setup."
+                    "Help me pick a reliable USB-C power bank, GaN charger, or desk hub on Amazon."
                   )
                 }
                 className="btn-region-secondary inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold"
@@ -197,11 +153,7 @@ export function EditorialHero({
                   type="text"
                   value={aiInput}
                   onChange={(e) => setAiInput(e.target.value)}
-                  placeholder={
-                    activeRegion === "NG"
-                      ? 'Ask AI: "Best power bank for 3-day blackouts & Starlink..."'
-                      : 'Ask AI: "Best 140W airline-safe power bank for MacBook..."'
-                  }
+                  placeholder='Ask AI: "Best compact GaN charger or USB-C hub for laptops..."'
                   className="w-full rounded-xl bg-transparent py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-ink-subtle focus:bg-white focus:outline-none"
                 />
               </div>
@@ -214,14 +166,14 @@ export function EditorialHero({
               </button>
             </form>
 
-            {/* Trust Strip */}
+            {/* Trust & Compliance Strip */}
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 font-mono text-[11px] text-ink-subtle">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
-                Spec-verified wattage &amp; capacity
+                Spec-checked wattage &amp; port details
               </span>
               <span>·</span>
-              <span>Live Amazon &amp; Jumia stock links</span>
+              <span>Amazon affiliate links</span>
             </div>
           </div>
 
@@ -235,17 +187,12 @@ export function EditorialHero({
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-white">
-                            {spotlight.verdictBadge ?? "Editor's Choice"}
+                            {spotlight.verdictBadge ?? "Featured Pick"}
                           </span>
                           <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-ink">
                             <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
                             {spotlight.rating.toFixed(1)}
                           </span>
-                          {spotlightTier && (
-                            <span className="spec-badge text-[11px]">
-                              {spotlightTier}
-                            </span>
-                          )}
                         </div>
 
                         <h2 className="mt-2.5 font-display text-lg font-bold leading-snug text-ink">
@@ -269,27 +216,17 @@ export function EditorialHero({
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center gap-2">
-                        {spotlightStore && (
-                          <a
-                            href={`/go/${encodeURIComponent(
-                              spotlight.slug
-                            )}?store=${spotlightStore}&src=hero`}
-                            target="_blank"
-                            rel="nofollow sponsored noopener noreferrer"
-                            className={
-                              spotlightStore === "jumia"
-                                ? "btn-nigeria inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                                : "btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                            }
-                          >
-                            <span>
-                              {spotlightStore === "jumia"
-                                ? "🇳🇬 Buy on Jumia"
-                                : "🌍 Check on Amazon"}
-                            </span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
+                        <a
+                          href={`/go/${encodeURIComponent(
+                            spotlight.slug
+                          )}?store=amazon&src=hero`}
+                          target="_blank"
+                          rel="nofollow sponsored noopener noreferrer"
+                          className="btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                        >
+                          <span>Buy on Amazon</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
 
                         <Link
                           href={`/reviews/${spotlight.slug}`}
@@ -320,13 +257,6 @@ export function EditorialHero({
               {secondaryPicks.length > 0 && (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {secondaryPicks.map((item) => {
-                    const tileStore = resolvePrimaryStore(item, activeRegion);
-                    const tier =
-                      tileStore === "jumia"
-                        ? item.jumiaPriceTier
-                        : tileStore === "amazon"
-                        ? item.amazonPriceTier
-                        : undefined;
                     const primarySpec = Object.values(item.specs).find(Boolean);
 
                     return (
@@ -349,11 +279,6 @@ export function EditorialHero({
                             <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-wide text-accent">
                               {item.verdictBadge ?? item.brand}
                             </span>
-                            {tier && (
-                              <span className="font-mono text-[11px] font-bold text-ink">
-                                {tier}
-                              </span>
-                            )}
                           </div>
 
                           <h3 className="mt-0.5 truncate font-display text-xs font-bold text-ink group-hover:underline">
