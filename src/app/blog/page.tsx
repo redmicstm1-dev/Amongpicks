@@ -33,14 +33,14 @@ interface BlogIndexPageProps {
 export const metadata: Metadata = {
   title: "Lab Journal & Buying Guides — Tech & Power Blog",
   description:
-    "Field-tested guides on blackout-proof remote work setups, LiFePO4 power stations, 100W GaN chargers, and creator desk gear for Global and Nigerian shoppers.",
+    "Field-tested guides on portable power stations, 100W GaN chargers, USB-C power banks, and creator desk gear for global Amazon shoppers.",
   alternates: {
     canonical: "/blog",
   },
   openGraph: {
     title: "AmongPicks Lab Journal & Buying Guides",
     description:
-      "Practical Tech & Power guides, blackout blueprints, and lab benchmarks—with audio briefings.",
+      "Practical Tech & Power guides, setup blueprints, and lab benchmarks—with audio briefings.",
     type: "website",
   },
 };
@@ -178,9 +178,9 @@ export default async function BlogIndexPage({
             <span className="text-[#EA580C]">Field Guides.</span>
           </h1>
           <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#52525B] sm:text-base">
-            Practical, no-fluff blueprints on sizing backup power, spotting fake
-            milliampere claims, and building reliable creator desks—with direct
-            buying links for both Nigeria and International shoppers.
+            Practical, no-fluff blueprints on sizing portable power, verifying
+            wattage and capacity claims, and building reliable creator desks—with
+            direct Amazon buying links.
           </p>
         </section>
 
@@ -256,7 +256,7 @@ export default async function BlogIndexPage({
 
                   <Link
                     href={`/blog/${encodeURIComponent(featuredPost.slug)}`}
-                    className="btn-nigeria inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
+                    className="btn-international inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
                   >
                     <span>Read Guide</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -358,13 +358,13 @@ export default async function BlogIndexPage({
             <div className="mt-5 flex justify-center gap-3">
               <Link
                 href="/blog"
-                className="btn-nigeria px-4 py-2 text-xs font-semibold"
+                className="btn-international px-4 py-2 text-xs font-semibold"
               >
                 All Articles
               </Link>
               <Link
                 href="/"
-                className="btn-region-secondary px-4 py-2 text-xs font-medium"
+                className="rounded-lg border border-[#E4E4E7] bg-white px-4 py-2 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5]"
               >
                 Browse Storefront
               </Link>
