@@ -1,7 +1,10 @@
 
+// File: src/lib/supabase/server.ts
+
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
 import type {
   ContactMessage,
   EditorialBadge,
@@ -48,6 +51,7 @@ type CookieListToSet = Array<{
 
 function getPublicSupabaseCredentials() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+
   const anonKey = (
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
@@ -58,6 +62,7 @@ function getPublicSupabaseCredentials() {
 
 function isValidHttpUrl(value: string | undefined): boolean {
   if (!value) return false;
+
   return /^https?:\/\//i.test(value);
 }
 
@@ -65,8 +70,10 @@ export function isSupabaseConfigured(): boolean {
   const { url, anonKey } = getPublicSupabaseCredentials();
 
   return Boolean(
-    isValidHttpUrl(url) &&
-      anonKey &&
+    typeof url === "string" &&
+      isValidHttpUrl(url) &&
+      typeof anonKey === "string" &&
+      anonKey.length > 0 &&
       !url.includes("your-project-id") &&
       !anonKey.includes("your-supabase-anon-key")
   );
@@ -74,11 +81,15 @@ export function isSupabaseConfigured(): boolean {
 
 export function isSupabaseAdminConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  const serviceRoleKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   return Boolean(
-    isValidHttpUrl(url) &&
-      serviceRoleKey &&
+    typeof url === "string" &&
+      isValidHttpUrl(url) &&
+      typeof serviceRoleKey === "string" &&
+      serviceRoleKey.length > 0 &&
       !url.includes("your-project-id") &&
       !serviceRoleKey.includes("your-supabase-service-role-key")
   );
@@ -86,14 +97,20 @@ export function isSupabaseAdminConfigured(): boolean {
 
 function nonEmptyString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
+
   const trimmed = value.trim();
+
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
 function normalizeSpecs(
   rawSpecs: Record<string, unknown> | null | undefined
 ): Record<string, string> {
-  if (!rawSpecs || typeof rawSpecs !== "object" || Array.isArray(rawSpecs)) {
+  if (
+    !rawSpecs ||
+    typeof rawSpecs !== "object" ||
+    Array.isArray(rawSpecs)
+  ) {
     return {};
   }
 
@@ -151,7 +168,9 @@ export function createSupabasePublicClient(): SupabaseClient | null {
 
   const { url, anonKey } = getPublicSupabaseCredentials();
 
-  return createClient(url!, anonKey!, {
+  if (!url || !anonKey) return null;
+
+  return createClient(url, anonKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -163,13 +182,17 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
   if (!isSupabaseConfigured()) return null;
 
   const { url, anonKey } = getPublicSupabaseCredentials();
+
+  if (!url || !anonKey) return null;
+
   const cookieStore = await cookies();
 
-  return createServerClient(url!, anonKey!, {
+  return createServerClient(url, anonKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
       },
+
       setAll(cookiesToSet: CookieListToSet) {
         try {
           cookiesToSet.forEach(({ name, value, options }) => {
@@ -180,7 +203,7 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
             );
           });
         } catch {
-          // Ignored in read-only Server Component renders
+          // Ignored in read-only Server Component renders.
         }
       },
     },
@@ -190,8 +213,12 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
 export function createSupabaseAdminClient(): SupabaseClient | null {
   if (!isSupabaseAdminConfigured()) return null;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!.trim();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+
+  const serviceRoleKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  if (!url || !serviceRoleKey) return null;
 
   return createClient(url, serviceRoleKey, {
     auth: {
@@ -203,7 +230,9 @@ export function createSupabaseAdminClient(): SupabaseClient | null {
 
 export function mapProductRowToProduct(row: ProductRow): Product {
   const rawPros = Array.isArray(row.pros)
-    ? row.pros.map((item) => item?.trim()).filter((item): item is string => Boolean(item))
+    ? row.pros
+        .map((item) => item?.trim())
+        .filter((item): item is string => Boolean(item))
     : [];
 
   const normalizedPros: [string, string, string] = [
@@ -213,20 +242,24 @@ export function mapProductRowToProduct(row: ProductRow): Product {
   ];
 
   const normalizedCons: string[] = Array.isArray(row.cons)
-    ? row.cons.map((item) => item?.trim()).filter((item): item is string => Boolean(item))
+    ? row.cons
+        .map((item) => item?.trim())
+        .filter((item): item is string => Boolean(item))
     : typeof row.cons === "string" && row.cons.trim().length > 0
-    ? [row.cons.trim()]
-    : [];
+      ? [row.cons.trim()]
+      : [];
 
   const amazonAsin =
-    nonEmptyString(row.asin) ?? nonEmptyString(row.amazon_asin);
+    nonEmptyString(row.asin) ??
+    nonEmptyString(row.amazon_asin);
+
   const amazonUrl = nonEmptyString(row.amazon_url);
 
   const rawPersonas = Array.isArray(row.personas)
     ? row.personas
     : Array.isArray(row.persona_tags)
-    ? row.persona_tags
-    : [];
+      ? row.persona_tags
+      : [];
 
   const parsedRating = Number(row.rating);
   const parsedReviewCount = Number(row.review_count);
@@ -234,10 +267,15 @@ export function mapProductRowToProduct(row: ProductRow): Product {
   return {
     id: row.id,
     slug: row.slug,
-    title: nonEmptyString(row.title) ?? nonEmptyString(row.name) ?? row.slug,
+    title:
+      nonEmptyString(row.title) ??
+      nonEmptyString(row.name) ??
+      row.slug,
     brand: row.brand,
     categorySlug: row.category_slug,
-    verdictBadge: (nonEmptyString(row.verdict_badge) as EditorialBadge) ?? undefined,
+    verdictBadge:
+      (nonEmptyString(row.verdict_badge) as EditorialBadge) ??
+      undefined,
     tagline: nonEmptyString(row.tagline),
     editorialSummary:
       nonEmptyString(row.summary) ??
@@ -249,7 +287,9 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     specs: normalizeSpecs(row.specs),
     personas: normalizePersonaTags(rawPersonas),
     rating:
-      Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : 4.5,
+      Number.isFinite(parsedRating) && parsedRating > 0
+        ? parsedRating
+        : 4.5,
     reviewCount:
       Number.isFinite(parsedReviewCount) && parsedReviewCount >= 0
         ? Math.trunc(parsedReviewCount)
@@ -271,7 +311,10 @@ export async function getPublishedProducts(): Promise<Product[]> {
     const supabase = createSupabasePublicClient();
 
     if (!supabase) {
-      console.error("[Supabase] Product catalogue unavailable: client not configured.");
+      console.error(
+        "[Supabase] Product catalogue unavailable: client not configured."
+      );
+
       return [];
     }
 
@@ -283,13 +326,23 @@ export async function getPublishedProducts(): Promise<Product[]> {
       .order("rating", { ascending: false });
 
     if (error) {
-      console.error("[Supabase] getPublishedProducts:", error.message);
+      console.error(
+        "[Supabase] getPublishedProducts:",
+        error.message
+      );
+
       return [];
     }
 
-    return (data as ProductRow[]).map(mapProductRowToProduct);
+    return ((data ?? []) as ProductRow[]).map(
+      mapProductRowToProduct
+    );
   } catch (err) {
-    console.error("[Supabase] getPublishedProducts exception:", err);
+    console.error(
+      "[Supabase] getPublishedProducts exception:",
+      err
+    );
+
     return [];
   }
 }
@@ -298,6 +351,7 @@ export async function getProductsByCategory(
   categorySlug: string
 ): Promise<Product[]> {
   const normalizedSlug = categorySlug.trim();
+
   if (!normalizedSlug) return [];
 
   try {
@@ -314,13 +368,23 @@ export async function getProductsByCategory(
       .order("rating", { ascending: false });
 
     if (error) {
-      console.error("[Supabase] getProductsByCategory:", error.message);
+      console.error(
+        "[Supabase] getProductsByCategory:",
+        error.message
+      );
+
       return [];
     }
 
-    return (data as ProductRow[]).map(mapProductRowToProduct);
+    return ((data ?? []) as ProductRow[]).map(
+      mapProductRowToProduct
+    );
   } catch (err) {
-    console.error("[Supabase] getProductsByCategory exception:", err);
+    console.error(
+      "[Supabase] getProductsByCategory exception:",
+      err
+    );
+
     return [];
   }
 }
@@ -329,6 +393,7 @@ export async function getProductBySlug(
   slug: string
 ): Promise<Product | null> {
   const normalizedSlug = slug.trim();
+
   if (!normalizedSlug) return null;
 
   try {
@@ -344,13 +409,23 @@ export async function getProductBySlug(
       .maybeSingle();
 
     if (error) {
-      console.error("[Supabase] getProductBySlug:", error.message);
+      console.error(
+        "[Supabase] getProductBySlug:",
+        error.message
+      );
+
       return null;
     }
 
-    return data ? mapProductRowToProduct(data as ProductRow) : null;
+    return data
+      ? mapProductRowToProduct(data as ProductRow)
+      : null;
   } catch (err) {
-    console.error("[Supabase] getProductBySlug exception:", err);
+    console.error(
+      "[Supabase] getProductBySlug exception:",
+      err
+    );
+
     return null;
   }
 }
@@ -359,10 +434,12 @@ export async function getApprovedProductReviews(
   productSlug: string
 ): Promise<ProductReview[]> {
   const cleanSlug = productSlug.trim();
+
   if (!cleanSlug) return [];
 
   try {
     const supabase = createSupabasePublicClient();
+
     if (!supabase) return [];
 
     const { data, error } = await supabase
@@ -403,6 +480,7 @@ export async function getApprovedProductReviews(
 
 export async function getContactMessagesForAdmin(): Promise<ContactMessage[]> {
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) return [];
 
   const { data, error } = await supabaseAdmin
