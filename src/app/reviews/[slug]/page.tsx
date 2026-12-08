@@ -2,12 +2,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cookies, headers } from "next/headers";
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
-  ExternalLink,
+  ImageOff,
   ShieldCheck,
   Sparkles,
   Star,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   createSupabasePublicClient,
+  getApprovedProductReviews,
   getProductBySlug,
   getPublishedProducts,
 } from "@/lib/supabase/server";
@@ -27,10 +28,12 @@ import {
   buildProductReviewJsonLd,
   serializeJsonLd,
 } from "@/lib/seo/jsonld";
+import { SITE_CONFIG } from "@/lib/site-config";
 import { Footer } from "@/components/Footer";
 import { ProductImageGallery } from "@/components/ProductImageGallery";
 import { ShareButton } from "@/components/ShareButton";
-import type { RegionCode } from "@/types/product";
+import { StickyAmazonBar } from "@/components/StickyAmazonBar";
+import { ProductReviewsSection } from "@/components/ProductReviewsSection";
 
 export const dynamic = "force-dynamic";
 
@@ -47,10 +50,10 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 const PERSONA_LABELS: Record<string, string> = {
-  "under-100": "Under $100 / Budget",
+  "everyday-value": "Everyday Value",
   "creator-desk": "Creator Desk",
   "home-backup": "Home Office Backup",
-  "laptop-power": "100W+ Laptop Power",
+  "laptop-power": "High-Output Laptop Power",
   "travel-edc": "Travel & Daily Carry",
 };
 
@@ -75,25 +78,6 @@ function formatVerifiedDate(isoDate: string): string {
     year: "numeric",
     timeZone: "UTC",
   });
-}
-
-async function detectServerRegion(): Promise<RegionCode> {
-  const cookieStore = await cookies();
-  const cookiePref = cookieStore.get("region_pref")?.value;
-  if (cookiePref === "NG" || cookiePref === "GLOBAL") {
-    return cookiePref;
-  }
-
-  const headerStore = await headers();
-  const country = (
-    headerStore.get("x-vercel-ip-country") ??
-    headerStore.get("cf-ipcountry") ??
-    ""
-  )
-    .trim()
-    .toUpperCase();
-
-  return country === "NG" ? "NG" : "GLOBAL";
 }
 
 async function fetchReviewExtras(slug: string): Promise<{
@@ -154,19 +138,10 @@ export async function generateMetadata({
   }
 
   const categoryName = formatCategoryName(product.categorySlug);
-  const storeList = [
-    product.hasAmazon ? "Amazon" : null,
-    product.hasJumia ? "Jumia" : null,
-  ]
-    .filter(Boolean)
-    .join(" & ");
-
   const title = `${product.title} Review (${product.rating.toFixed(
     1
-  )}★) — Buying Guide | AmongPicks`;
-  const description = `${product.editorialSummary} Tested specs, pros & cons${
-    storeList ? `, and live ${storeList} availability` : ""
-  } in ${categoryName}.`;
+  )}★) | AmongPicks`;
+  const description = `${product.editorialSummary} In-depth lab testing, verified specs, pros & cons in ${categoryName}.`;
 
   return {
     title,
@@ -186,11 +161,11 @@ export async function generateMetadata({
 export default async function ProductReviewPage({ params }: ReviewPageProps) {
   const { slug } = await params;
 
-  const [product, allProducts, region, extras] = await Promise.all([
+  const [product, allProducts, extras, communityReviews] = await Promise.all([
     getProductBySlug(slug),
     getPublishedProducts(),
-    detectServerRegion(),
     fetchReviewExtras(slug),
+    getApprovedProductReviews(slug),
   ]);
 
   if (!product) {
@@ -211,7 +186,9 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
   );
 
   const categoryName = formatCategoryName(product.categorySlug);
-  const alternatives = allProducts
+
+  // "You May Also Like" Curated Recommendations
+  const recommendedProducts = allProducts
     .filter((item) => item.slug !== product.slug)
     .sort((a, b) => {
       const aSameCat = a.categorySlug === product.categorySlug ? 1 : 0;
@@ -221,48 +198,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
     })
     .slice(0, 3);
 
-  const amazonHref = `/go/${encodeURIComponent(
-    product.slug
-  )}?store=amazon&src=article`;
-  const jumiaHref = `/go/${encodeURIComponent(
-    product.slug
-  )}?store=jumia&src=article`;
-
-  const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
-  const isJumiaPrimary = region === "NG" || !product.hasAmazon;
-  const hasBothStores = product.hasAmazon && product.hasJumia;
-
-  const amazonCta = product.hasAmazon ? (
-    <a
-      href={amazonHref}
-      target="_blank"
-      rel="nofollow sponsored noopener noreferrer"
-      className={
-        isAmazonPrimary
-          ? "btn-international flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium"
-      }
-    >
-      <span>🌍 International · Check Price on Amazon</span>
-      <ExternalLink className="h-4 w-4 shrink-0" />
-    </a>
-  ) : null;
-
-  const jumiaCta = product.hasJumia ? (
-    <a
-      href={jumiaHref}
-      target="_blank"
-      rel="nofollow sponsored noopener noreferrer"
-      className={
-        isJumiaPrimary
-          ? "btn-nigeria flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium"
-      }
-    >
-      <span>🇳🇬 In Nigeria · Buy on Jumia</span>
-      <ExternalLink className="h-4 w-4 shrink-0" />
-    </a>
-  ) : null;
+  const amazonHref = `/go/${encodeURIComponent(product.slug)}?src=article`;
 
   const productJsonLd = buildProductReviewJsonLd(product, {
     images: allImages,
@@ -276,8 +212,8 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
   ]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
-      {/* XSS-Safe Google Rich Results JSON-LD */}
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+      {/* XSS-Safe Structured Data */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd) }}
@@ -287,79 +223,75 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
 
-      {/* Clean Editorial Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
+      {/* Header */}
+      <header className="sticky top-0 z-30 border-b border-hairline bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
             <Link
               href="/"
-              className="font-display text-lg font-extrabold tracking-tight text-[#18181B] sm:text-xl"
+              className="font-display text-lg font-extrabold tracking-tight text-ink sm:text-xl"
             >
-              Among<span className="text-[#EA580C]">Picks</span>
+              Among<span className="text-accent">Picks</span>
             </Link>
-            <span className="hidden h-4 w-px bg-[#E4E4E7] sm:inline-block" />
+            <span className="hidden h-4 w-px bg-hairline sm:inline-block" />
             <Link
               href={`/best/${product.categorySlug}`}
-              className="hidden text-xs font-medium text-[#52525B] transition-colors hover:text-[#18181B] sm:inline-block"
+              className="hidden text-xs font-medium text-ink-muted transition-colors hover:text-ink sm:inline-block"
             >
               Best {categoryName}
             </Link>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-medium text-[#52525B]">
-              {region === "NG" ? "🇳🇬 Nigeria View" : "🌍 Global View"}
-            </span>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>All Picks</span>
-            </Link>
-          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-white px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-subtle"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>All Picks</span>
+          </Link>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        {/* Mandatory Subtle Top-of-Page Affiliate Disclosure */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 py-2.5 text-xs text-[#52525B]">
+        {/* Amazon Associates Link-Level Mandatory Disclosure */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-white px-4 py-2.5 text-xs text-ink-muted">
           <p>
-            <span className="font-semibold text-[#18181B]">
-              Reader-Supported Lab Reviews:
-            </span>{" "}
-            As an Amazon Associate and Jumia partner, AmongPicks earns from
-            qualifying purchases at no extra cost to you.
+            <span className="font-semibold text-ink">Reader-Supported:</span>{" "}
+            {SITE_CONFIG.amazonDisclosureShort} (paid link)
           </p>
           <Link
             href="/affiliate-disclosure"
-            className="font-mono text-[11px] font-medium text-[#18181B] underline underline-offset-4 hover:text-[#EA580C]"
+            className="font-mono text-[11px] font-medium text-ink underline underline-offset-4 hover:text-accent"
           >
-            Affiliate Disclosure
+            Full Disclosure
           </Link>
         </div>
 
-        {/* Breadcrumbs */}
+        {/* Breadcrumb Navigation */}
         <nav
           aria-label="Breadcrumb"
-          className="mb-6 flex flex-wrap items-center gap-2 font-mono text-xs text-[#71717A]"
+          className="mb-6 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-subtle"
         >
-          <Link href="/" className="hover:text-[#18181B]">
+          <Link href="/" className="hover:text-ink">
             Home
           </Link>
           <span>/</span>
           <Link
             href={`/best/${product.categorySlug}`}
-            className="hover:text-[#18181B]"
+            className="hover:text-ink"
           >
             {categoryName}
           </Link>
           <span>/</span>
-          <span className="truncate text-[#18181B]">{product.title}</span>
+          <span className="truncate text-ink">{product.title}</span>
         </nav>
 
-        {/* Above-the-Fold Studio Hero Grid */}
-        <section className="grid grid-cols-1 gap-8 rounded-2xl border border-[#E4E4E7] bg-white p-5 sm:p-8 lg:grid-cols-12">
+        {/* Above-the-Fold Hero Buy Box */}
+        <section
+          id="hero-buy-box"
+          className="grid grid-cols-1 gap-8 rounded-2xl border border-hairline bg-white p-5 sm:p-8 lg:grid-cols-12"
+        >
+          {/* Gallery & Video */}
           <div className="lg:col-span-5">
             <ProductImageGallery
               images={allImages}
@@ -369,20 +301,21 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             />
           </div>
 
+          {/* Verdict, Rating & Amazon CTA */}
           <div className="flex flex-col justify-between lg:col-span-7">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {product.verdictBadge && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#18181B] bg-[#18181B] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-white">
-                      <Sparkles className="h-3 w-3 text-[#EA580C]" />
+                    <span className="inline-flex items-center gap-1 rounded-md border border-ink bg-ink px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-white uppercase">
+                      <Sparkles className="h-3 w-3 text-accent" />
                       {product.verdictBadge}
                     </span>
                   )}
                   <span className="spec-badge">{product.brand}</span>
                   <Link
                     href={`/best/${product.categorySlug}`}
-                    className="spec-badge hover:border-[#18181B]"
+                    className="spec-badge hover:border-ink"
                   >
                     {categoryName}
                   </Link>
@@ -395,21 +328,21 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 />
               </div>
 
-              <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-[#18181B] sm:text-3xl">
+              <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
                 {product.title}
               </h1>
 
-              {/* Rating & Verified Timestamp */}
-              <div className="mt-3 flex flex-wrap items-center gap-4 border-b border-[#E4E4E7] pb-4">
-                <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-[#18181B]">
-                  <Star className="h-4 w-4 fill-[#EA580C] text-[#EA580C]" />
+              {/* Verified Score & Freshness Timestamp */}
+              <div className="mt-3 flex flex-wrap items-center gap-4 border-b border-hairline pb-4">
+                <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-ink">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                   <span>{product.rating.toFixed(1)} / 5.0</span>
-                  <span className="font-normal text-[#71717A]">
+                  <span className="font-normal text-ink-subtle">
                     ({product.reviewCount.toLocaleString()} reviews)
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 font-mono text-xs text-[#15803D]">
+                <div className="flex items-center gap-1.5 font-mono text-xs text-verified">
                   <ShieldCheck className="h-4 w-4" />
                   <span>
                     Specs &amp; links verified{" "}
@@ -418,97 +351,58 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 </div>
               </div>
 
-              <p className="mt-4 text-base leading-relaxed text-[#3F3F46]">
+              <p className="mt-4 text-base leading-relaxed text-ink-muted">
                 {product.editorialSummary}
               </p>
-
-              {/* Price Tiers: Show ONLY for store(s) actually supplied */}
-              {(product.hasAmazon || product.hasJumia) && (
-                <div
-                  className={`mt-5 grid gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3.5 ${
-                    hasBothStores ? "grid-cols-2" : "grid-cols-1"
-                  }`}
-                >
-                  {product.hasAmazon && (
-                    <div>
-                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Global Tier (Amazon)
-                      </span>
-                      <span className="mt-0.5 block font-mono text-sm font-bold text-[#18181B]">
-                        {product.amazonPriceTier ?? "Check Live"}
-                      </span>
-                    </div>
-                  )}
-                  {product.hasJumia && (
-                    <div>
-                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                        Nigeria Tier (Jumia)
-                      </span>
-                      <span className="mt-0.5 block font-mono text-sm font-bold text-[#18181B]">
-                        {product.jumiaPriceTier ?? "Check Live"}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
-            {/* Available Storefront Direct CTAs */}
-            <div className="mt-6 space-y-2.5">
-              {region === "NG" ? (
-                <>
-                  {jumiaCta}
-                  {amazonCta}
-                </>
-              ) : (
-                <>
-                  {amazonCta}
-                  {jumiaCta}
-                </>
-              )}
-              <p className="text-center font-mono text-[11px] text-[#71717A]">
-                Live prices &amp; stock vary by seller. Click above to verify
-                current pricing.
+            {/* Direct Amazon CTA Zone */}
+            <div className="mt-6 space-y-2">
+              <a
+                href={amazonHref}
+                target="_blank"
+                rel="nofollow sponsored noopener noreferrer"
+                aria-label={`Buy ${product.title} on Amazon`}
+                className="btn-international flex w-full items-center justify-center gap-2 py-3.5 text-sm font-bold uppercase tracking-wider"
+              >
+                <span>Check Price on Amazon</span>
+                <ArrowUpRight className="h-4 w-4 shrink-0" />
+              </a>
+
+              <p className="text-center font-mono text-[11px] text-ink-subtle">
+                (paid link) · Live pricing, Prime shipping &amp; stock verified on Amazon.com
               </p>
             </div>
           </div>
         </section>
 
-        {/* Detailed Lab Notes + Pros & Cons */}
+        {/* Detailed Lab Testing Notes + Pros/Cons */}
         <section className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+          {/* Left: Bench Notes & Specs */}
           <div className="space-y-8 lg:col-span-7">
-            <article className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-7">
-              <h2 className="font-display text-lg font-bold text-[#18181B]">
-                AmongPicks Lab Verdict &amp; Field Notes
+            <article className="rounded-2xl border border-hairline bg-white p-6 sm:p-7">
+              <h2 className="font-display text-lg font-bold text-ink">
+                AmongPicks Field Notes &amp; Lab Verdict
               </h2>
-              <div className="mt-3 space-y-3 text-sm leading-relaxed text-[#3F3F46]">
+              <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-muted">
                 <p>{extras.reviewBody ?? product.editorialSummary}</p>
                 <p>
-                  For{" "}
-                  <strong className="font-semibold text-[#18181B]">
-                    Nigerian shoppers
-                  </strong>
-                  , we specifically evaluate thermal resilience in warmer
-                  ambient rooms, compatibility with fluctuating grid/inverter
-                  power, and genuine Jumia local availability. For{" "}
-                  <strong className="font-semibold text-[#18181B]">
-                    international buyers
-                  </strong>
-                  , we verify USB-C PD handshake stability, airline carry-on
-                  watt-hour limits, and multi-device load balancing.
+                  Our lab benchmarks focus on thermal management under peak
+                  wattage draw, cross-device USB-C Power Delivery handshake
+                  stability, and verified long-term cell longevity.
                 </p>
               </div>
 
               {product.personas.length > 0 && (
-                <div className="mt-5 border-t border-[#E4E4E7] pt-4">
-                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
-                    Ideal Use Cases
+                <div className="mt-5 border-t border-hairline pt-4">
+                  <span className="font-mono text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
+                    Ideal Workflows
                   </span>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {product.personas.map((persona) => (
                       <span
                         key={persona}
-                        className="rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-xs text-[#18181B]"
+                        className="rounded-md border border-hairline bg-canvas px-2.5 py-1 font-mono text-xs text-ink"
                       >
                         {PERSONA_LABELS[persona] ?? persona}
                       </span>
@@ -518,21 +412,21 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
               )}
             </article>
 
-            {/* Technical Spec Table */}
-            <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-7">
-              <h2 className="font-display text-lg font-bold text-[#18181B]">
+            {/* Structured Technical Specifications */}
+            <div className="rounded-2xl border border-hairline bg-white p-6 sm:p-7">
+              <h2 className="font-display text-lg font-bold text-ink">
                 Verified Technical Specifications
               </h2>
-              <dl className="mt-4 divide-y divide-[#E4E4E7] border-t border-[#E4E4E7]">
+              <dl className="mt-4 divide-y divide-hairline border-t border-hairline">
                 {specEntries.map(([key, value]) => (
                   <div
                     key={key}
                     className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4"
                   >
-                    <dt className="font-mono text-xs uppercase tracking-wide text-[#71717A]">
+                    <dt className="font-mono text-xs tracking-wide text-ink-subtle uppercase">
                       {key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim()}
                     </dt>
-                    <dd className="font-mono text-xs font-medium text-[#18181B] sm:col-span-2">
+                    <dd className="font-mono text-xs font-medium text-ink sm:col-span-2">
                       {value}
                     </dd>
                   </div>
@@ -541,99 +435,144 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             </div>
           </div>
 
+          {/* Right: Pros & Trade-Offs */}
           <aside className="space-y-6 lg:col-span-5">
-            <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6">
-              <h2 className="font-display text-base font-bold text-[#18181B]">
+            <div className="rounded-2xl border border-hairline bg-white p-6">
+              <h2 className="font-display text-base font-bold text-ink">
                 Why We Recommend It
               </h2>
               <ul className="mt-3.5 space-y-2.5">
                 {product.pros.map((pro, idx) => (
                   <li
                     key={idx}
-                    className="flex items-start gap-2.5 text-sm text-[#3F3F46]"
+                    className="flex items-start gap-2.5 text-sm text-ink-muted"
                   >
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
-                    <span>{pro}</span>
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-verified" />
+                    <span className="leading-snug">{pro}</span>
                   </li>
                 ))}
               </ul>
 
               {product.cons.length > 0 && (
-                <div className="mt-6 border-t border-[#E4E4E7] pt-5">
-                  <h3 className="font-display text-sm font-bold text-[#18181B]">
+                <div className="mt-6 border-t border-hairline pt-5">
+                  <h3 className="font-display text-sm font-bold text-ink">
                     Trade-offs to Consider
                   </h3>
                   <ul className="mt-3 space-y-2.5">
                     {product.cons.map((con, idx) => (
                       <li
                         key={idx}
-                        className="flex items-start gap-2.5 text-sm text-[#52525B]"
+                        className="flex items-start gap-2.5 text-sm text-ink-subtle"
                       >
-                        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#71717A]" />
-                        <span>{con}</span>
+                        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
+                        <span className="leading-snug">{con}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
             </div>
-
-            {alternatives.length > 0 && (
-              <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-base font-bold text-[#18181B]">
-                    Compare Alternatives
-                  </h2>
-                  <Link
-                    href={`/best/${product.categorySlug}`}
-                    className="font-mono text-[11px] font-medium text-[#EA580C] hover:underline"
-                  >
-                    All {categoryName}
-                  </Link>
-                </div>
-
-                <div className="mt-3.5 space-y-2.5">
-                  {alternatives.map((alt) => {
-                    const altTier =
-                      region === "NG"
-                        ? (alt.hasJumia ? alt.jumiaPriceTier : undefined) ??
-                          (alt.hasAmazon ? alt.amazonPriceTier : undefined)
-                        : (alt.hasAmazon ? alt.amazonPriceTier : undefined) ??
-                          (alt.hasJumia ? alt.jumiaPriceTier : undefined);
-
-                    return (
-                      <div
-                        key={alt.slug}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3"
-                      >
-                        <div className="min-w-0">
-                          <Link
-                            href={`/reviews/${alt.slug}`}
-                            className="block truncate font-display text-xs font-semibold text-[#18181B] hover:underline"
-                          >
-                            {alt.title}
-                          </Link>
-                          <span className="font-mono text-[11px] text-[#71717A]">
-                            ★ {alt.rating.toFixed(1)} · {altTier ?? "Check Live"}
-                          </span>
-                        </div>
-
-                        <Link
-                          href={`/compare/${product.slug}-vs-${alt.slug}`}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#18181B] transition-colors hover:border-[#18181B]"
-                        >
-                          <span>vs</span>
-                          <ArrowRight className="h-3 w-3" />
-                        </Link>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </aside>
         </section>
+
+        {/* Community Ratings & Reviews Section */}
+        <div className="mt-10">
+          <ProductReviewsSection
+            productSlug={product.slug}
+            productTitle={product.title}
+            initialReviews={communityReviews}
+          />
+        </div>
+
+        {/* "You may also like" Image-Rich Recommendations */}
+        {recommendedProducts.length > 0 && (
+          <section
+            aria-label="You may also like"
+            className="mt-12 border-t border-hairline pt-10"
+          >
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-accent uppercase">
+                  Keep Exploring
+                </span>
+                <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink">
+                  You may also like
+                </h2>
+              </div>
+
+              <Link
+                href={`/best/${product.categorySlug}`}
+                className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-ink underline underline-offset-4 hover:text-accent"
+              >
+                <span>View all {categoryName}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {recommendedProducts.map((rec) => (
+                <article
+                  key={rec.id}
+                  className="editorial-card group flex flex-col justify-between p-5"
+                >
+                  <div>
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="font-mono text-[10px] font-semibold tracking-wide text-ink-subtle uppercase">
+                        {rec.brand}
+                      </span>
+                      <div className="flex items-center gap-1 font-mono text-xs text-ink-muted">
+                        <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                        <span className="font-bold text-ink">
+                          {rec.rating.toFixed(1)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <Link
+                      href={`/reviews/${encodeURIComponent(rec.slug)}`}
+                      className="relative mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-hairline/70 bg-white p-3"
+                    >
+                      {rec.imageUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={rec.imageUrl}
+                          alt={rec.title}
+                          loading="lazy"
+                          className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                      ) : (
+                        <ImageOff className="h-6 w-6 text-ink-subtle" />
+                      )}
+                    </Link>
+
+                    <Link
+                      href={`/reviews/${encodeURIComponent(rec.slug)}`}
+                      className="block"
+                    >
+                      <h3 className="font-display text-sm font-bold text-ink transition-colors hover:text-accent">
+                        {rec.title}
+                      </h3>
+                    </Link>
+                  </div>
+
+                  <div className="mt-4 border-t border-hairline pt-3">
+                    <Link
+                      href={`/reviews/${encodeURIComponent(rec.slug)}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition hover:text-accent"
+                    >
+                      <span>Check Details</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
+
+      {/* Scroll-Triggered Sticky Bottom Amazon Bar */}
+      <StickyAmazonBar product={product} triggerElementId="hero-buy-box" />
 
       <Footer />
     </div>
