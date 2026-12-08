@@ -62,7 +62,7 @@ export function EditorialHero({
   const spotlight = sortedShowcase[0];
   const secondaryPicks = sortedShowcase.slice(1, 3);
 
-  const handleAiSubmit = (e: FormEvent) => {
+  const handleAiSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!aiInput.trim()) {
@@ -100,7 +100,7 @@ export function EditorialHero({
             <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-hairline bg-canvas px-3 py-1">
               <span className="inline-flex h-2 w-2 rounded-full bg-[#15803D]" />
               <span className="font-mono text-[11px] font-semibold tracking-wide text-ink uppercase">
-                {totalVerifiedCount} Curated Products
+                {totalVerifiedCount} Products to Explore
               </span>
               <span className="text-hairline-strong">·</span>
               <span className="font-mono text-[11px] text-ink-muted">
@@ -222,23 +222,25 @@ export function EditorialHero({
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <a
-                          href={`/go/${encodeURIComponent(
-                            spotlight.slug
-                          )}?store=amazon&src=hero`}
-                          target="_blank"
-                          rel="nofollow sponsored noopener noreferrer"
-                          className="btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                        >
-                          <span>Buy on Amazon</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
+                        {spotlight.hasAmazon && (
+                          <a
+                            href={`/go/${encodeURIComponent(
+                              spotlight.slug
+                            )}?store=amazon&src=hero`}
+                            target="_blank"
+                            rel="nofollow sponsored noopener noreferrer"
+                            className="btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                          >
+                            <span>Buy on Amazon</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
 
                         <Link
                           href={`/reviews/${spotlight.slug}`}
                           className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-ink"
                         >
-                          <span>View Details</span>
+                          <span>Check Details</span>
                           <ArrowRight className="h-3 w-3" />
                         </Link>
                       </div>
