@@ -1,25 +1,14 @@
 // File: src/types/product.ts
 
 /**
- * Supported shopping regions on AmongPicks:
- * - "GLOBAL": Prioritizes Amazon Associates links (US, UK, CA, EU, etc.)
- * - "NG": Prioritizes Jumia KOL Nigeria links
- */
-export type RegionCode = "GLOBAL" | "NG";
-
-/**
- * Supported outbound affiliate stores
- */
-export type StoreName = "amazon" | "jumia";
-
-/**
- * UI placement sources tracked by `/go/[slug]` telemetry
+ * UI placement sources tracked by `/go/[slug]` outbound Amazon telemetry
  */
 export type ClickSource =
   | "grid"
   | "comparison_drawer"
   | "ai_concierge"
   | "article"
+  | "sticky_bar"
   | "compare_page"
   | "hero";
 
@@ -33,7 +22,7 @@ export type DeviceType = "mobile" | "tablet" | "desktop" | "bot" | "unknown";
  */
 export type PersonaTag =
   | "all"
-  | "under-100"
+  | "everyday-value"
   | "creator-desk"
   | "home-backup"
   | "laptop-power"
@@ -43,14 +32,6 @@ export type PersonaTag =
  * Assignable persona tags on individual products (excludes the "all" filter sentinel)
  */
 export type ProductPersona = Exclude<PersonaTag, "all">;
-
-/**
- * Compliance-safe price tier buckets (avoids hardcoded stale prices)
- */
-export type PriceTierFilter = "all" | "budget" | "mid" | "pro";
-
-export type GlobalPriceTier = "$" | "$$" | "$$$";
-export type NigeriaPriceTier = "₦" | "₦₦" | "₦₦₦";
 
 /**
  * Editorial verdict badges curated by AmongPicks reviewers
@@ -64,13 +45,13 @@ export type EditorialBadge =
 export type BadgeFilter = "all" | EditorialBadge;
 
 /**
- * Storefront sorting options
+ * Storefront sorting options (zero currency/price sorting)
  */
 export type SortOption =
   | "featured"
   | "rating-desc"
   | "reviews-desc"
-  | "tier-asc";
+  | "newest";
 
 /**
  * Structured technical specs stored as JSONB in Supabase
@@ -100,7 +81,7 @@ export interface Category {
 }
 
 /**
- * Core Curated Product Entity
+ * Core Curated Product Entity (Global Amazon Associates)
  */
 export interface Product {
   id: string;
@@ -120,23 +101,45 @@ export interface Product {
   rating: number;
   reviewCount: number;
   imageUrl: string;
+  galleryUrls?: string[];
+  videoUrl?: string;
 
-  /** International Storefront (Amazon Associates) */
+  /** Global Amazon Storefront */
   amazonAsin?: string;
   amazonUrl?: string;
-  amazonPriceTier?: GlobalPriceTier;
   hasAmazon: boolean;
-
-  /** Nigeria Storefront (Jumia KOL) */
-  jumiaSku?: string;
-  jumiaUrl?: string;
-  jumiaPriceTier?: NigeriaPriceTier;
-  hasJumia: boolean;
 
   isFeatured: boolean;
   isPublished?: boolean;
-  /** ISO date string used for policy-compliant availability timestamps */
+  /** ISO date string used for policy-compliant verification timestamps */
   verifiedAt: string;
+}
+
+/**
+ * Community reader rating & review stored in `product_reviews`
+ */
+export interface ProductReview {
+  id: string;
+  productSlug: string;
+  reviewerName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  isApproved: boolean;
+  createdAt: string;
+}
+
+/**
+ * Inquiry submitted via `/contact` stored in `contact_messages`
+ */
+export interface ContactMessage {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
 }
 
 /**
@@ -146,7 +149,7 @@ export interface ClickAnalyticsEvent {
   id: string;
   productId: string | null;
   productSlug: string;
-  store: StoreName;
+  store: "amazon";
   source: string;
   userCountry: string;
   deviceType: DeviceType;
