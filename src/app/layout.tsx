@@ -33,11 +33,11 @@ const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
   title: {
-    default: "AmongPicks — Verified Tech & Power Gear Reviews",
+    default: "AmongPicks — Curated Tech & Power Gear Reviews",
     template: "%s | AmongPicks",
   },
   description:
-    "Skip the 4,000 fake reviews. Lab-vetted power banks, GaN chargers, portable power stations, and creator desk gear for International and Nigerian shoppers.",
+    "Skip the 4,000 fake reviews. Curated power banks, GaN chargers, portable power stations, and creator desk gear with direct Amazon links.",
   metadataBase: new URL(siteUrl),
   alternates: {
     canonical: "/",
@@ -60,15 +60,15 @@ export const metadata: Metadata = {
     siteName: "AmongPicks",
     locale: "en_US",
     url: siteUrl,
-    title: "AmongPicks — Verified Tech & Power Gear Reviews",
+    title: "AmongPicks — Curated Tech & Power Gear Reviews",
     description:
-      "Lab-vetted power banks, GaN chargers, portable power stations, and creator desk gear for International and Nigerian shoppers.",
+      "Curated power banks, GaN chargers, portable power stations, and creator desk gear with direct Amazon links.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "AmongPicks — Verified Tech & Power Gear Reviews",
+    title: "AmongPicks — Curated Tech & Power Gear Reviews",
     description:
-      "Lab-vetted Tech & Power gear with direct buying links for Amazon Global and Jumia Nigeria.",
+      "Curated Tech & Power gear with direct buying links on Amazon.",
   },
 };
 
