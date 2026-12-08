@@ -1,5 +1,4 @@
 
-// File: src/components/EditorialHero.tsx
 "use client";
 
 import { useState, type ComponentType, type FormEvent } from "react";
@@ -17,7 +16,6 @@ import {
   Sparkles,
   Star,
 } from "lucide-react";
-import { SEED_PRODUCTS } from "@/data/seedProducts";
 import type { PersonaTag, Product } from "@/types/product";
 
 interface EditorialHeroProps {
@@ -45,16 +43,13 @@ export function EditorialHero({
   onSelectPersona,
   onLaunchAiWithPrompt,
   totalVerifiedCount,
-  featuredProducts,
+  featuredProducts = [],
 }: EditorialHeroProps) {
   const [aiInput, setAiInput] = useState("");
 
-  const pool =
-    featuredProducts && featuredProducts.length > 0
-      ? featuredProducts
-      : SEED_PRODUCTS;
-
-  const sortedShowcase = [...pool].sort((a, b) => {
+  // Only use products supplied by the live catalogue.
+  // Never substitute hardcoded seed products when the catalogue is empty.
+  const sortedShowcase = [...featuredProducts].sort((a, b) => {
     if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
     return b.rating - a.rating;
   });
@@ -184,141 +179,156 @@ export function EditorialHero({
 
           {/* Right Column: Featured Product Showcase */}
           <div className="lg:col-span-6">
-            <div className="rounded-2xl border border-hairline bg-canvas p-3.5 sm:p-4">
-              {spotlight && (
-                <div className="group relative overflow-hidden rounded-xl border border-hairline bg-white p-4 sm:p-5">
-                  <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
-                    <div className="flex flex-col justify-between sm:col-span-7">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-white">
-                            {spotlight.verdictBadge ?? "Featured Pick"}
-                          </span>
+            {sortedShowcase.length > 0 ? (
+              <div className="rounded-2xl border border-hairline bg-canvas p-3.5 sm:p-4">
+                {spotlight && (
+                  <div className="group relative overflow-hidden rounded-xl border border-hairline bg-white p-4 sm:p-5">
+                    <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
+                      <div className="flex flex-col justify-between sm:col-span-7">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-white">
+                              {spotlight.verdictBadge ?? "Featured Pick"}
+                            </span>
 
-                          <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-ink">
-                            <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
-                            {spotlight.rating.toFixed(1)}
-                          </span>
-                        </div>
-
-                        <h2 className="mt-2.5 font-display text-lg font-bold leading-snug text-ink">
-                          <Link
-                            href={`/reviews/${spotlight.slug}`}
-                            className="hover:underline"
-                          >
-                            {spotlight.title}
-                          </Link>
-                        </h2>
-
-                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-ink-muted">
-                          {spotlight.editorialSummary}
-                        </p>
-
-                        {spotlightSpec && (
-                          <span className="mt-2.5 inline-block rounded border border-hairline bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
-                            {spotlightSpec}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="mt-4 flex flex-wrap items-center gap-2">
-                        {spotlight.hasAmazon && (
-                          <a
-                            href={`/go/${encodeURIComponent(
-                              spotlight.slug
-                            )}?store=amazon&src=hero`}
-                            target="_blank"
-                            rel="nofollow sponsored noopener noreferrer"
-                            className="btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
-                          >
-                            <span>Buy on Amazon</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        )}
-
-                        <Link
-                          href={`/reviews/${spotlight.slug}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-ink"
-                        >
-                          <span>Check Details</span>
-                          <ArrowRight className="h-3 w-3" />
-                        </Link>
-                      </div>
-                    </div>
-
-                    <Link
-                      href={`/reviews/${spotlight.slug}`}
-                      className="flex h-40 items-center justify-center rounded-xl border border-hairline bg-canvas p-3 sm:col-span-5 sm:h-44"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={spotlight.imageUrl}
-                        alt={spotlight.title}
-                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    </Link>
-                  </div>
-                </div>
-              )}
-
-              {/* Secondary Featured Products */}
-              {secondaryPicks.length > 0 && (
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {secondaryPicks.map((item) => {
-                    const primarySpec = Object.values(item.specs).find(
-                      Boolean
-                    );
-
-                    return (
-                      <Link
-                        key={item.id}
-                        href={`/reviews/${item.slug}`}
-                        className="group flex items-center gap-3 rounded-xl border border-hairline bg-white p-3 transition-colors hover:border-ink"
-                      >
-                        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-hairline bg-canvas p-2">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.imageUrl}
-                            alt={item.title}
-                            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-                          />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-wide text-accent">
-                              {item.verdictBadge ?? item.brand}
+                            <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-ink">
+                              <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
+                              {spotlight.rating.toFixed(1)}
                             </span>
                           </div>
 
-                          <h3 className="mt-0.5 truncate font-display text-xs font-bold text-ink group-hover:underline">
-                            {item.title}
-                          </h3>
+                          <h2 className="mt-2.5 font-display text-lg font-bold leading-snug text-ink">
+                            <Link
+                              href={`/reviews/${spotlight.slug}`}
+                              className="hover:underline"
+                            >
+                              {spotlight.title}
+                            </Link>
+                          </h2>
 
-                          {primarySpec && (
-                            <p className="mt-1 truncate font-mono text-[10px] text-ink-muted">
-                              {primarySpec}
-                            </p>
+                          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-ink-muted">
+                            {spotlight.editorialSummary}
+                          </p>
+
+                          {spotlightSpec && (
+                            <span className="mt-2.5 inline-block rounded border border-hairline bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
+                              {spotlightSpec}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap items-center gap-2">
+                          {spotlight.hasAmazon && (
+                            <a
+                              href={`/go/${encodeURIComponent(
+                                spotlight.slug
+                              )}?store=amazon&src=hero`}
+                              target="_blank"
+                              rel="nofollow sponsored noopener noreferrer"
+                              className="btn-international inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                            >
+                              <span>Buy on Amazon</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
                           )}
 
-                          <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-ink-subtle">
-                            <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
-                              <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
-                              {item.rating.toFixed(1)}
-                            </span>
-
-                            <span className="inline-flex items-center gap-0.5 text-ink group-hover:text-accent">
-                              <span>Explore</span>
-                              <ArrowRight className="h-2.5 w-2.5" />
-                            </span>
-                          </div>
+                          <Link
+                            href={`/reviews/${spotlight.slug}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-ink"
+                          >
+                            <span>Check Details</span>
+                            <ArrowRight className="h-3 w-3" />
+                          </Link>
                         </div>
+                      </div>
+
+                      <Link
+                        href={`/reviews/${spotlight.slug}`}
+                        className="flex h-40 items-center justify-center rounded-xl border border-hairline bg-canvas p-3 sm:col-span-5 sm:h-44"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={spotlight.imageUrl}
+                          alt={spotlight.title}
+                          className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
                       </Link>
-                    );
-                  })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Secondary Featured Products */}
+                {secondaryPicks.length > 0 && (
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {secondaryPicks.map((item) => {
+                      const primarySpec = Object.values(item.specs).find(
+                        Boolean
+                      );
+
+                      return (
+                        <Link
+                          key={item.id}
+                          href={`/reviews/${item.slug}`}
+                          className="group flex items-center gap-3 rounded-xl border border-hairline bg-white p-3 transition-colors hover:border-ink"
+                        >
+                          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-hairline bg-canvas p-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={item.imageUrl}
+                              alt={item.title}
+                              className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                            />
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-wide text-accent">
+                                {item.verdictBadge ?? item.brand}
+                              </span>
+                            </div>
+
+                            <h3 className="mt-0.5 truncate font-display text-xs font-bold text-ink group-hover:underline">
+                              {item.title}
+                            </h3>
+
+                            {primarySpec && (
+                              <p className="mt-1 truncate font-mono text-[10px] text-ink-muted">
+                                {primarySpec}
+                              </p>
+                            )}
+
+                            <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-ink-subtle">
+                              <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
+                                <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
+                                {item.rating.toFixed(1)}
+                              </span>
+
+                              <span className="inline-flex items-center gap-0.5 text-ink group-hover:text-accent">
+                                <span>Explore</span>
+                                <ArrowRight className="h-2.5 w-2.5" />
+                              </span>
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-hairline bg-canvas px-6 py-10 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full border border-hairline bg-white">
+                  <Laptop className="h-5 w-5 text-ink-muted" />
                 </div>
-              )}
-            </div>
+                <h2 className="mt-4 font-display text-lg font-bold text-ink">
+                  New discoveries are on the way
+                </h2>
+                <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
+                  Our product catalogue is being updated. Check back soon for
+                  researched product details and recommendations.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
