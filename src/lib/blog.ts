@@ -33,7 +33,7 @@ export const BLOG_CATEGORIES: BlogCategoryInfo[] = [
     slug: "power-resilience",
     label: "Power Resilience",
     description:
-      "Blackout-proof home office blueprints, LiFePO4 sizing math, and Starlink/router UPS setups.",
+      "Uninterrupted home office blueprints, LiFePO4 sizing math, and router DC backup setups.",
   },
   {
     slug: "creator-setups",
@@ -45,13 +45,13 @@ export const BLOG_CATEGORIES: BlogCategoryInfo[] = [
     slug: "comparisons",
     label: "Comparisons",
     description:
-      "Real-world head-to-head breakdowns across global and Nigerian storefront picks.",
+      "Real-world head-to-head lab breakdowns across top-rated hardware picks.",
   },
   {
     slug: "lab-notes",
     label: "Lab Notes",
     description:
-      "Thermal testing logs, battery chemistry explainers, and firmware teardowns.",
+      "Thermal testing logs, battery chemistry explainers, and hardware teardowns.",
   },
 ];
 
@@ -103,28 +103,28 @@ export interface BlogPost {
 
 export const SEED_BLOG_POSTS: BlogPost[] = [
   {
-    id: "seed-blog-blackout-setup",
-    slug: "blackout-proof-remote-work-power-setup-nigeria-2026",
-    title: "How to Build a Blackout-Proof Remote Work & Creator Setup in 2026",
+    id: "seed-blog-backup-setup",
+    slug: "backup-power-remote-work-creator-setup-2026",
+    title:
+      "How to Build an Uninterrupted Remote Work & Creator Power Setup in 2026",
     subtitle:
-      "Quiet, fuel-free backup power strategies for Starlink, fiber routers, and USB-C laptops.",
+      "Quiet, portable backup power strategies for routers, studio gear, and USB-C laptops.",
     excerpt:
-      "Stop burning noisy generator fuel for a single laptop and router. Here is how to layer a Mini DC UPS, a 100W+ USB-C power bank, and a LiFePO4 station for uninterrupted client calls.",
+      "Stop relying on oversized, inefficient setups for a laptop and router. Here is how to layer a DC mini UPS, a 100W+ USB-C power bank, and a LiFePO4 station for uninterrupted client calls.",
     contentHtml:
-      "<h2>Why Single-Battery Setups Fail During Long Outages</h2><p>Most remote engineers and creators make the same mistake: they buy one oversized power station and plug everything—from their router to phone chargers—into AC wall outlets. Converting DC battery power to 220V AC and back down to 12V or 20V USB-C wastes <strong>15% to 25%</strong> of your stored watt-hours as heat.</p><h2>The 3-Layer Zero-Downtime Stack</h2><ul><li><strong>Layer 1 — Always-On Internet (DC UPS):</strong> Keep your Fiber ONT or 5G router on a dedicated 12V Mini DC UPS so Zoom and Slack never drop during switchover.</li><li><strong>Layer 2 — USB-C Laptop Reserve:</strong> Pair a 100W–200W USB-C PD power bank directly with your MacBook or ultrabook via Type-C for zero inverter loss.</li><li><strong>Layer 3 — Quiet Room Base (LiFePO4 Station):</strong> Use a fast-charging LiFePO4 power station for external monitors, Starlink, and studio lights—recharging from 0% to 100% in 60 minutes when grid power returns.</li></ul><blockquote><p>Pro tip: Always check battery chemistry before buying. LiFePO4 (LFP) cells survive 3,000+ daily charge cycles, while older lithium-ion packs degrade far faster in warm rooms.</p></blockquote>",
+      "<h2>Why Single-Battery Setups Fall Short</h2><p>Most remote engineers and creators make the same mistake: they buy one oversized power station and plug everything—from their router to phone chargers—into AC wall outlets. Converting DC battery power to AC and back down to 12V or 20V USB-C wastes <strong>15% to 25%</strong> of your stored watt-hours as heat.</p><h2>The 3-Layer Zero-Downtime Stack</h2><ul><li><strong>Layer 1 — Always-On Internet (DC UPS):</strong> Keep your fiber or 5G router on a dedicated 12V Mini DC UPS so video calls never drop during brief outages.</li><li><strong>Layer 2 — USB-C Laptop Reserve:</strong> Pair a 100W–200W USB-C PD power bank directly with your laptop via Type-C for zero inverter loss.</li><li><strong>Layer 3 — Quiet Room Base (LiFePO4 Station):</strong> Use a fast-charging LiFePO4 power station for external monitors, studio lights, and workstations—recharging from 0% to 100% in 60 minutes from a wall outlet.</li></ul><blockquote><p>Pro tip: Always check battery chemistry before buying. LiFePO4 (LFP) cells survive 3,000+ daily charge cycles, while older lithium-ion packs degrade much faster.</p></blockquote>",
     coverImageUrl:
       "https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/85/6514162/1.jpg",
     galleryUrls: [
       "https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/99/6174914/1.jpg",
     ],
     categorySlug: "power-resilience",
-    tags: ["blackout-backup", "remote-work", "lifepo4", "starlink"],
+    tags: ["backup-power", "remote-work", "lifepo4", "creator-desk"],
     authorName: "AmongPicks Editorial Lab",
     readTimeMinutes: 4,
-    seoTitle:
-      "Blackout-Proof Remote Work Power Setup (2026 Guide) | AmongPicks",
+    seoTitle: "Uninterrupted Remote Work Power Setup (2026 Guide) | AmongPicks",
     seoDescription:
-      "Learn how to combine a LiFePO4 power station, 100W+ USB-C power bank, and DC router backup for silent, fuel-free remote work uptime.",
+      "Learn how to combine a LiFePO4 power station, 100W+ USB-C power bank, and DC router backup for silent remote work uptime.",
     relatedProductSlugs: [
       "ecoflow-river-2-portable-power-station",
       "anker-prime-20000mah-200w-power-bank",
@@ -141,9 +141,9 @@ export const SEED_BLOG_POSTS: BlogPost[] = [
     subtitle:
       "Why Gallium Nitride adapters run cooler, handle fluctuating voltage better, and declutter your bag.",
     excerpt:
-      "One 100W 4-port GaN charger can replace your MacBook brick, phone adapter, and earbud charger. Here is what our thermal and wattage load tests revealed.",
+      "One 100W 4-port GaN charger can replace your laptop brick, phone adapter, and earbud charger. Here is what our thermal and wattage load tests revealed.",
     contentHtml:
-      "<h2>What Gallium Nitride (GaN) Changes</h2><p>Traditional silicon chargers waste energy as heat once you push past 65W, forcing manufacturers to build heavy, oversized plastic bricks. <strong>Gallium Nitride (GaN)</strong> switches power far more efficiently, shrinking a 100W multi-port charger to the size of a deck of cards.</p><h2>3 Specs to Check Before Buying</h2><ol><li><strong>Single-Port Peak Output:</strong> Make sure at least one USB-C port delivers 65W–100W individually—not just 100W combined across 4 slow ports.</li><li><strong>Wide 100V–240V Input:</strong> Essential if you travel internationally or plug into regional grids and inverters with mild voltage swings.</li><li><strong>Thermal Sensor Protection:</strong> Quality GaN II bricks actively monitor internal heat so they stay reliable in warm ambient rooms without throttling.</li></ol><p>If you carry both a laptop and a phone daily, upgrading to a verified 100W GaN charger is the single highest-value desk and travel upgrade you can make.</p>",
+      "<h2>What Gallium Nitride (GaN) Changes</h2><p>Traditional silicon chargers waste energy as heat once you push past 65W, forcing manufacturers to build heavy, oversized plastic bricks. <strong>Gallium Nitride (GaN)</strong> switches power far more efficiently, shrinking a 100W multi-port charger to the size of a deck of cards.</p><h2>3 Specs to Check Before Buying</h2><ol><li><strong>Single-Port Peak Output:</strong> Make sure at least one USB-C port delivers 65W–100W individually—not just 100W combined across 4 slow ports.</li><li><strong>Wide 100V–240V Input:</strong> Essential if you travel internationally or plug into circuits with mild voltage swings.</li><li><strong>Thermal Sensor Protection:</strong> Quality GaN II bricks actively monitor internal heat so they stay reliable in warm rooms without throttling.</li></ol><p>If you carry both a laptop and a phone daily, upgrading to a verified 100W GaN charger is the single highest-value desk and travel upgrade you can make.</p>",
     coverImageUrl:
       "https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/87/2235673/1.jpg",
     galleryUrls: [
@@ -200,10 +200,6 @@ function decodeBasicHtmlEntities(text: string): string {
     .replace(/&ndash;/gi, " – ");
 }
 
-/**
- * Converts rich blog HTML into clean, natural-sounding spoken blocks
- * for the AI Read-Aloud Editorial Host.
- */
 export function htmlToSpeakableSections(
   title: string,
   subtitle: string | undefined,
@@ -274,9 +270,6 @@ export function mapBlogRowToBlogPost(row: BlogPostRow): BlogPost {
   };
 }
 
-/**
- * Fetches all published blog posts (with `SEED_BLOG_POSTS` fallback).
- */
 export async function getPublishedBlogPosts(): Promise<BlogPost[]> {
   try {
     const supabase = createSupabasePublicClient();
@@ -305,9 +298,6 @@ export async function getPublishedBlogPosts(): Promise<BlogPost[]> {
   }
 }
 
-/**
- * Fetches a single published blog post by slug (with `SEED_BLOG_POSTS` fallback).
- */
 export async function getBlogPostBySlug(
   slug: string
 ): Promise<BlogPost | null> {
@@ -339,9 +329,6 @@ export async function getBlogPostBySlug(
   return SEED_BLOG_POSTS.find((post) => post.slug === cleanSlug) ?? null;
 }
 
-/**
- * Fetches all blog posts (including drafts) for `/admin/blog` using Service-Role.
- */
 export async function getAllBlogPostsForAdmin(): Promise<{
   posts: BlogPost[];
   error: string | null;
