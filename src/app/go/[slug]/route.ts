@@ -8,7 +8,6 @@ import type { Product } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 
-type StoreTarget = "amazon" | "jumia";
 type DeviceType = "mobile" | "tablet" | "desktop" | "bot" | "unknown";
 
 const UUID_REGEX =
@@ -66,30 +65,6 @@ function sanitizeSource(rawSource: string | null): string {
   return cleaned.length > 0 ? cleaned.slice(0, 50) : "grid";
 }
 
-function resolveStoreTarget(
-  rawStore: string | null,
-  country: string,
-  product: Product
-): StoreTarget {
-  const normalized = rawStore?.trim().toLowerCase();
-
-  if (normalized === "amazon") {
-    if (product.hasAmazon || !product.hasJumia) return "amazon";
-    return "jumia";
-  }
-
-  if (normalized === "jumia") {
-    if (product.hasJumia || !product.hasAmazon) return "jumia";
-    return "amazon";
-  }
-
-  // Default smart routing if `store` query param is omitted
-  if (country === "NG" && product.hasJumia) {
-    return "jumia";
-  }
-  return product.hasAmazon ? "amazon" : "jumia";
-}
-
 function getValidAmazonTag(): string | null {
   const tag = process.env.AMAZON_ASSOCIATE_TAG?.trim();
   if (
@@ -137,25 +112,9 @@ function buildAmazonDestination(product: Product): string {
   return targetUrl.toString();
 }
 
-function buildJumiaDestination(product: Product): string {
-  const rawUrl = product.jumiaUrl?.trim();
-  if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-    try {
-      return new URL(rawUrl).toString();
-    } catch {
-      // Fall through to catalog search URL
-    }
-  }
-
-  const sku = product.jumiaSku?.trim();
-  const searchQuery = sku ? sku : product.title;
-  return `https://www.jumia.com.ng/catalog/?q=${encodeURIComponent(searchQuery)}`;
-}
-
 async function logClickTelemetry(payload: {
   productId: string | null;
   productSlug: string;
-  store: StoreTarget;
   source: string;
   userCountry: string;
   deviceType: DeviceType;
@@ -173,7 +132,7 @@ async function logClickTelemetry(payload: {
     const { error } = await supabaseAdmin.from("click_analytics").insert({
       product_id: payload.productId,
       product_slug: payload.productSlug,
-      store: payload.store,
+      store: "amazon",
       source: payload.source,
       user_country: payload.userCountry,
       device_type: payload.deviceType,
@@ -181,7 +140,10 @@ async function logClickTelemetry(payload: {
     });
 
     if (error) {
-      console.error("[Telemetry] Supabase click_analytics insert error:", error.message);
+      console.error(
+        "[Telemetry] Supabase click_analytics insert error:",
+        error.message
+      );
     }
   } catch (err) {
     console.warn("[Telemetry] Unexpected failure logging affiliate click:", err);
@@ -231,25 +193,17 @@ export async function GET(
 
   const searchParams = request.nextUrl.searchParams;
   const userCountry = extractUserCountry(request);
-  const store = resolveStoreTarget(
-    searchParams.get("store"),
-    userCountry,
-    product
-  );
   const source = sanitizeSource(searchParams.get("src"));
   const deviceType = detectDeviceType(request.headers.get("user-agent"));
   const rawReferrer = request.headers.get("referer");
   const referrer = rawReferrer ? rawReferrer.slice(0, 500) : null;
 
-  // Only pass product_id when it is a genuine PostgreSQL UUID (seed fallbacks may use string IDs)
   const safeProductId = UUID_REGEX.test(product.id) ? product.id : null;
 
-  // Send 302 redirect immediately while guaranteeing telemetry finishes in the background
   after(async () => {
     await logClickTelemetry({
       productId: safeProductId,
       productSlug: product.slug,
-      store,
       source,
       userCountry,
       deviceType,
@@ -257,10 +211,7 @@ export async function GET(
     });
   });
 
-  const destinationUrl =
-    store === "amazon"
-      ? buildAmazonDestination(product)
-      : buildJumiaDestination(product);
+  const destinationUrl = buildAmazonDestination(product);
 
   const response = NextResponse.redirect(destinationUrl, { status: 302 });
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
