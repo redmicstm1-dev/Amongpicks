@@ -22,6 +22,7 @@ import {
 import {
   sanitizeOptionalVideoUrl,
   sanitizePublicHttpUrl,
+  sanitizeRichBlogHtml,
 } from "@/lib/security";
 import {
   buildBreadcrumbJsonLd,
@@ -78,6 +79,18 @@ function formatVerifiedDate(isoDate: string): string {
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+function formatReviewBodyHtml(raw: string | null, fallbackSummary: string): string {
+  const source = (raw ?? "").trim() || fallbackSummary.trim();
+  const normalized = /<[a-z][\s\S]*>/i.test(source)
+    ? source
+    : source
+        .split(/\n{2,}/)
+        .map((para) => `<p>${para.replace(/\n/g, "<br />")}</p>`)
+        .join("");
+
+  return sanitizeRichBlogHtml(normalized);
 }
 
 async function fetchReviewExtras(slug: string): Promise<{
@@ -186,6 +199,10 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
   );
 
   const categoryName = formatCategoryName(product.categorySlug);
+  const sanitizedReviewHtml = formatReviewBodyHtml(
+    extras.reviewBody,
+    product.editorialSummary
+  );
 
   // "You May Also Like" Curated Recommendations
   const recommendedProducts = allProducts
@@ -384,14 +401,15 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
               <h2 className="font-display text-lg font-bold text-ink">
                 AmongPicks Field Notes &amp; Lab Verdict
               </h2>
-              <div className="mt-3 space-y-3 text-sm leading-relaxed text-ink-muted">
-                <p>{extras.reviewBody ?? product.editorialSummary}</p>
-                <p>
-                  Our lab benchmarks focus on thermal management under peak
-                  wattage draw, cross-device USB-C Power Delivery handshake
-                  stability, and verified long-term cell longevity.
-                </p>
-              </div>
+              <div
+                className="mt-4 max-w-none text-sm leading-relaxed text-ink-muted [&_a]:font-medium [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-accent [&_blockquote]:bg-canvas [&_blockquote]:px-4 [&_blockquote]:py-2.5 [&_blockquote]:text-ink-muted [&_h2]:mt-6 [&_h2]:mb-2 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-ink [&_h3]:mt-5 [&_h3]:mb-1.5 [&_h3]:font-display [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-ink [&_iframe]:my-4 [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-xl [&_iframe]:border [&_iframe]:border-hairline [&_img]:my-4 [&_img]:max-h-96 [&_img]:rounded-xl [&_img]:border [&_img]:border-hairline [&_img]:bg-white [&_img]:object-contain [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_p]:my-3 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_video]:my-4 [&_video]:max-h-96 [&_video]:w-full [&_video]:rounded-xl [&_video]:border [&_video]:border-hairline [&_video]:bg-black"
+                dangerouslySetInnerHTML={{ __html: sanitizedReviewHtml }}
+              />
+              <p className="mt-5 border-t border-hairline pt-4 text-xs leading-relaxed text-ink-subtle">
+                Our lab benchmarks focus on thermal management under peak
+                wattage draw, cross-device USB-C Power Delivery handshake
+                stability, and verified long-term cell longevity.
+              </p>
 
               {product.personas.length > 0 && (
                 <div className="mt-5 border-t border-hairline pt-4">
