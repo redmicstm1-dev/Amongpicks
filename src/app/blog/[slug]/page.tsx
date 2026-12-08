@@ -1,4 +1,4 @@
-// File: src/app/blog/[slug]/page.tsx
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -39,7 +39,11 @@ interface BlogPostPageProps {
 
 function formatPublishedDate(isoString: string): string {
   const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return "Recently published";
+
+  if (Number.isNaN(parsed.getTime())) {
+    return "Recently published";
+  }
+
   return parsed.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -79,20 +83,27 @@ export async function generateMetadata({
       modifiedTime: post.updatedAt,
       authors: [post.authorName],
       tags: post.tags,
-      images: post.coverImageUrl ? [{ url: post.coverImageUrl }] : undefined,
+      images: post.coverImageUrl
+        ? [{ url: post.coverImageUrl }]
+        : undefined,
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: post.coverImageUrl ? [post.coverImageUrl] : undefined,
+      images: post.coverImageUrl
+        ? [post.coverImageUrl]
+        : undefined,
     },
   };
 }
 
-function FeaturedProductBuyCard({ product }: { product: Product }) {
+function FeaturedProductBuyCard({
+  product,
+}: {
+  product: Product;
+}) {
   const encodedSlug = encodeURIComponent(product.slug);
-  const displayTier = product.hasAmazon ? product.amazonPriceTier : undefined;
 
   return (
     <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 transition-colors hover:border-[#D4D4D8]">
@@ -117,6 +128,7 @@ function FeaturedProductBuyCard({ product }: { product: Product }) {
                 {product.verdictBadge}
               </span>
             )}
+
             <span
               title="AmongPicks editorial rating"
               className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#18181B]"
@@ -124,9 +136,6 @@ function FeaturedProductBuyCard({ product }: { product: Product }) {
               <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
               {product.rating.toFixed(1)}
             </span>
-            {displayTier && (
-              <span className="spec-badge text-[10px]">{displayTier}</span>
-            )}
           </div>
 
           <Link
@@ -161,7 +170,9 @@ function FeaturedProductBuyCard({ product }: { product: Product }) {
   );
 }
 
-export default async function BlogPostPage({ params }: BlogPostPageProps) {
+export default async function BlogPostPage({
+  params,
+}: BlogPostPageProps) {
   const { slug } = await params;
 
   const [post, allPosts, allProducts] = await Promise.all([
@@ -175,14 +186,17 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   }
 
   const categoryName = formatBlogCategoryName(post.categorySlug);
+
   const allMediaImages = Array.from(
     new Set(
-      [post.coverImageUrl, ...post.galleryUrls].filter((u): u is string =>
-        Boolean(u)
+      [post.coverImageUrl, ...post.galleryUrls].filter(
+        (u): u is string => Boolean(u)
       )
     )
   );
-  const hasVisualMedia = allMediaImages.length > 0 || Boolean(post.videoUrl);
+
+  const hasVisualMedia =
+    allMediaImages.length > 0 || Boolean(post.videoUrl);
 
   const speakableSections = htmlToSpeakableSections(
     post.title,
@@ -191,22 +205,29 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   );
 
   // Amazon-only catalog: only products with an Amazon link can be featured.
-  const amazonProducts = allProducts.filter((p) => p.hasAmazon);
+  const amazonProducts = allProducts.filter(
+    (product) => product.hasAmazon
+  );
 
   const matchedProducts = post.relatedProductSlugs
-    .map((pSlug) => amazonProducts.find((p) => p.slug === pSlug))
-    .filter((p): p is Product => Boolean(p));
+    .map((productSlug) =>
+      amazonProducts.find(
+        (product) => product.slug === productSlug
+      )
+    )
+    .filter((product): product is Product => Boolean(product));
 
   const featuredGear =
     matchedProducts.length > 0
       ? matchedProducts
-      : amazonProducts.filter((p) => p.isFeatured).slice(0, 2);
+      : amazonProducts.filter((product) => product.isFeatured).slice(0, 2);
 
   const moreArticles = allPosts
     .filter((item) => item.slug !== post.slug)
     .slice(0, 3);
 
   const articleJsonLd = buildBlogPostingJsonLd(post);
+
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: "Blog", path: "/blog" },
@@ -217,11 +238,16 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(articleJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(articleJsonLd),
+        }}
       />
+
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(breadcrumbJsonLd),
+        }}
       />
 
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
@@ -233,7 +259,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             >
               Among<span className="text-[#EA580C]">Picks</span>
             </Link>
+
             <span className="hidden h-4 w-px bg-[#E4E4E7] sm:inline-block" />
+
             <Link
               href="/blog"
               className="hidden items-center gap-1.5 text-xs font-medium text-[#52525B] transition-colors hover:text-[#18181B] sm:inline-flex"
@@ -251,6 +279,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>All Articles</span>
             </Link>
+
             <Link
               href="/"
               className="btn-international hidden items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold sm:inline-flex"
@@ -269,10 +298,13 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 py-2.5 text-xs text-[#52525B]"
         >
           <p>
-            <span className="font-semibold text-[#18181B]">Disclosure:</span>{" "}
+            <span className="font-semibold text-[#18181B]">
+              Disclosure:
+            </span>{" "}
             {AMAZON_ASSOCIATE_STATEMENT} If you buy through links in this
             guide, we may earn a commission at no extra cost to you.
           </p>
+
           <Link
             href="/affiliate-disclosure"
             className="font-mono text-[11px] font-medium text-[#18181B] underline underline-offset-4 hover:text-[#EA580C]"
@@ -288,19 +320,27 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           <Link href="/" className="hover:text-[#18181B]">
             Home
           </Link>
+
           <span>/</span>
+
           <Link href="/blog" className="hover:text-[#18181B]">
             Blog
           </Link>
+
           <span>/</span>
+
           <Link
             href={`/blog?category=${encodeURIComponent(post.categorySlug)}`}
             className="hover:text-[#18181B]"
           >
             {categoryName}
           </Link>
+
           <span>/</span>
-          <span className="truncate text-[#18181B]">{post.title}</span>
+
+          <span className="truncate text-[#18181B]">
+            {post.title}
+          </span>
         </nav>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -316,6 +356,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                   >
                     {categoryName}
                   </Link>
+
                   <span className="inline-flex items-center gap-1 font-mono text-xs text-[#71717A]">
                     <Clock className="h-3.5 w-3.5" />
                     {post.readTimeMinutes} min read
@@ -341,7 +382,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4E7] pt-4 font-mono text-xs text-[#71717A]">
                 <span>By {post.authorName}</span>
-                <span>Published {formatPublishedDate(post.publishedAt)}</span>
+                <span>
+                  Published {formatPublishedDate(post.publishedAt)}
+                </span>
               </div>
             </header>
 
@@ -363,7 +406,9 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
             <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-8">
               <div
-                dangerouslySetInnerHTML={{ __html: post.contentHtml }}
+                dangerouslySetInnerHTML={{
+                  __html: post.contentHtml,
+                }}
                 className="text-[15.5px] leading-[1.75] text-[#27272A] [&_a]:font-semibold [&_a]:text-[#EA580C] [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-[#18181B] [&_blockquote]:my-5 [&_blockquote]:rounded-r-xl [&_blockquote]:border-l-4 [&_blockquote]:border-[#EA580C] [&_blockquote]:bg-[#FAFAFA] [&_blockquote]:px-5 [&_blockquote]:py-3.5 [&_blockquote]:text-sm [&_blockquote]:text-[#3F3F46] [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-bold [&_h2]:tracking-tight [&_h2]:text-[#18181B] [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-display [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-[#18181B] [&_iframe]:my-5 [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-xl [&_iframe]:border [&_iframe]:border-[#E4E4E7] [&_img]:my-5 [&_img]:max-h-[420px] [&_img]:w-full [&_img]:rounded-xl [&_img]:border [&_img]:border-[#E4E4E7] [&_img]:bg-[#FAFAFA] [&_img]:object-contain [&_img]:p-2 [&_li]:my-1.5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-4 [&_strong]:font-semibold [&_strong]:text-[#18181B] [&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_video]:my-5 [&_video]:max-h-[420px] [&_video]:w-full [&_video]:rounded-xl [&_video]:bg-black"
               />
 
@@ -372,6 +417,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                   <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
                     Topics:
                   </span>
+
                   {post.tags.map((tag) => (
                     <span
                       key={tag}
@@ -394,10 +440,12 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                     <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#EA580C]">
                       Ready to Upgrade?
                     </span>
+
                     <h2 className="mt-0.5 font-display text-lg font-bold text-[#18181B]">
                       Gear Featured in This Guide
                     </h2>
                   </div>
+
                   <Link
                     href="/"
                     className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#18181B] underline underline-offset-4 hover:text-[#EA580C]"
@@ -432,6 +480,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                     <ShoppingBag className="h-3.5 w-3.5 text-[#EA580C]" />
                     <span>Gear Mentioned</span>
                   </span>
+
                   <span className="font-mono text-[10px] text-[#71717A]">
                     Amazon
                   </span>
@@ -461,6 +510,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                 <h2 className="font-display text-base font-bold text-[#18181B]">
                   More Guides
                 </h2>
+
                 <div className="mt-3.5 space-y-3">
                   {moreArticles.map((other) => (
                     <Link
@@ -472,6 +522,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                         {formatBlogCategoryName(other.categorySlug)} ·{" "}
                         {other.readTimeMinutes}m
                       </span>
+
                       <p className="mt-1 font-display text-xs font-bold leading-snug text-[#18181B]">
                         {other.title}
                       </p>
