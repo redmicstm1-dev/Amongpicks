@@ -7,7 +7,6 @@ import { revalidatePath } from "next/cache";
 import {
   Activity,
   ArrowLeft,
-  BarChart3,
   BookOpen,
   Copy,
   ExternalLink,
@@ -73,7 +72,7 @@ interface ClickRow {
   id: string;
   product_id: string | null;
   product_slug: string;
-  store: "amazon" | "jumia";
+  store: string;
   source: string;
   user_country: string;
   device_type: string;
@@ -310,9 +309,9 @@ async function testTelemetryAction() {
   const { error } = await supabaseAdmin.from("click_analytics").insert({
     product_id: null,
     product_slug: "admin-telemetry-self-test",
-    store: "jumia",
+    store: "amazon",
     source: "admin_test",
-    user_country: "NG",
+    user_country: "GLOBAL",
     device_type: "desktop",
     referrer: "/admin",
   });
@@ -363,7 +362,6 @@ async function saveProductAction(formData: FormData) {
 
   const amazonAsin = String(formData.get("amazon_asin") ?? "").trim() || null;
   const rawAmazonInput = String(formData.get("amazon_url") ?? "").trim();
-  const rawJumiaInput = String(formData.get("jumia_url") ?? "").trim();
 
   let amazonUrl: string | null = null;
   if (rawAmazonInput) {
@@ -373,17 +371,9 @@ async function saveProductAction(formData: FormData) {
     }
   }
 
-  let jumiaUrl: string | null = null;
-  if (rawJumiaInput) {
-    jumiaUrl = sanitizePublicHttpUrl(rawJumiaInput);
-    if (!jumiaUrl) {
-      redirect("/admin?error=Jumia+URL+must+be+a+valid+http(s)+URL.");
-    }
-  }
-
-  if (!amazonUrl && !amazonAsin && !jumiaUrl) {
+  if (!amazonUrl && !amazonAsin) {
     redirect(
-      "/admin?error=Please+provide+at+least+one+storefront+link+(Amazon+URL/ASIN+or+Jumia+URL)."
+      "/admin?error=Please+provide+an+Amazon+URL+or+Amazon+ASIN."
     );
   }
 
@@ -410,11 +400,6 @@ async function saveProductAction(formData: FormData) {
     ? Math.max(0, Math.trunc(reviewCountNum))
     : 0;
 
-  const priceTierGlobal = String(
-    formData.get("price_tier_global") ?? "$$"
-  ).trim();
-  const priceTierNg = String(formData.get("price_tier_ng") ?? "₦₦").trim();
-
   const pros = parseLines(formData.get("pros"));
   const cons = parseLines(formData.get("cons"));
   const personaTags = parseCommaList(formData.get("persona_tags"));
@@ -422,9 +407,6 @@ async function saveProductAction(formData: FormData) {
 
   const isFeatured = formData.get("is_featured") === "on";
   const isPublished = formData.get("is_published") === "on";
-
-  const hasGlobal = Boolean(amazonUrl || amazonAsin);
-  const hasNg = Boolean(jumiaUrl);
 
   const basePayload = {
     slug,
@@ -440,22 +422,14 @@ async function saveProductAction(formData: FormData) {
     video_url: safeVideoUrl,
     rating,
     review_count: reviewCount,
-    price_tier_global: ["$", "$$", "$$$"].includes(priceTierGlobal)
-      ? priceTierGlobal
-      : "$$",
-    price_tier_ng: ["₦", "₦₦", "₦₦₦"].includes(priceTierNg)
-      ? priceTierNg
-      : "₦₦",
     amazon_asin: amazonAsin,
     amazon_url: amazonUrl,
-    jumia_url: jumiaUrl,
-    available_global: hasGlobal,
-    available_ng: hasNg,
+    available_global: true,
     specs,
     pros:
       pros.length > 0
         ? pros
-        : ["Lab-vetted performance and verified regional availability"],
+        : ["Curated performance and verified Amazon availability"],
     cons,
     persona_tags: personaTags,
     is_featured: isFeatured,
@@ -718,7 +692,7 @@ export default async function AdminDashboardPage({
             Internal CMS &amp; Click Telemetry
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-            Sign in to manage Amazon &amp; Jumia product picks, editorial blog
+            Sign in to manage global Amazon product picks, editorial blog
             guides, and outbound CTR telemetry.
           </p>
 
@@ -755,7 +729,7 @@ export default async function AdminDashboardPage({
 
               <button
                 type="submit"
-                className="btn-nigeria flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold"
+                className="btn-international flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold"
               >
                 <Lock className="h-3.5 w-3.5" />
                 <span>Unlock Admin Dashboard</span>
@@ -810,11 +784,8 @@ export default async function AdminDashboardPage({
         videoUrl: sourceProduct.videoUrl,
         rating: sourceProduct.rating,
         reviewCount: sourceProduct.reviewCount,
-        amazonPriceTier: sourceProduct.amazonPriceTier,
-        jumiaPriceTier: sourceProduct.jumiaPriceTier,
         amazonAsin: sourceProduct.amazonAsin,
         amazonUrl: sourceProduct.amazonUrl,
-        jumiaUrl: sourceProduct.jumiaUrl,
         specsText: formatSpecsForTextarea(sourceProduct.specs),
         prosText: sourceProduct.pros.join("\n"),
         consText: sourceProduct.cons.join("\n"),
@@ -826,10 +797,8 @@ export default async function AdminDashboardPage({
 
   const sampledClicks = clicks.length;
   const amazonClicks = clicks.filter((c) => c.store === "amazon").length;
-  const jumiaClicks = clicks.filter((c) => c.store === "jumia").length;
   const amazonPct =
     sampledClicks > 0 ? Math.round((amazonClicks / sampledClicks) * 100) : 0;
-  const jumiaPct = sampledClicks > 0 ? 100 - amazonPct : 0;
 
   const last24hThreshold = Date.now() - 24 * 60 * 60 * 1000;
   const clicksLast24h = clicks.filter(
@@ -841,7 +810,7 @@ export default async function AdminDashboardPage({
   const deviceCounts = new Map<string, number>();
   const productClickStats = new Map<
     string,
-    { total: number; amazon: number; jumia: number; latest: string }
+    { total: number; amazon: number; latest: string }
   >();
 
   for (const click of clicks) {
@@ -858,12 +827,10 @@ export default async function AdminDashboardPage({
     const existingStat = productClickStats.get(click.product_slug) ?? {
       total: 0,
       amazon: 0,
-      jumia: 0,
       latest: click.clicked_at,
     };
     existingStat.total += 1;
     if (click.store === "amazon") existingStat.amazon += 1;
-    else existingStat.jumia += 1;
     if (
       new Date(click.clicked_at).getTime() >
       new Date(existingStat.latest).getTime()
@@ -1006,7 +973,7 @@ export default async function AdminDashboardPage({
                 Outbound Affiliate Telemetry
               </h1>
               <p className="text-xs text-[#71717A]">
-                Real-time click attribution captured via{" "}
+                Real-time Amazon click attribution captured via{" "}
                 <code className="font-mono">/go/[slug]</code> (latest{" "}
                 {sampledClicks.toLocaleString()} events)
               </p>
@@ -1060,21 +1027,17 @@ export default async function AdminDashboardPage({
             <div className="rounded-2xl border border-[#E4E4E7] bg-white p-5">
               <div className="flex items-center justify-between text-[#71717A]">
                 <span className="font-mono text-[11px] uppercase tracking-wider">
-                  Amazon vs. Jumia Split
+                  Amazon Outbound Share
                 </span>
                 <BarChart3 className="h-4 w-4 text-[#18181B]" />
               </div>
               <p className="mt-2 font-mono text-lg font-bold text-[#18181B]">
-                🌍 {amazonClicks} ({amazonPct}%) · 🇳🇬 {jumiaClicks} ({jumiaPct}%)
+                {amazonClicks.toLocaleString()} clicks ({amazonPct}%)
               </p>
               <div className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
                 <div
                   className="bg-[#EA580C]"
                   style={{ width: `${amazonPct}%` }}
-                />
-                <div
-                  className="bg-[#0F172A]"
-                  style={{ width: `${jumiaPct}%` }}
                 />
               </div>
             </div>
@@ -1159,7 +1122,6 @@ export default async function AdminDashboardPage({
                     <th className="px-4 py-2.5">Product Slug</th>
                     <th className="px-3 py-2.5">Total</th>
                     <th className="px-3 py-2.5">Amazon</th>
-                    <th className="px-3 py-2.5">Jumia</th>
                     <th className="px-4 py-2.5 text-right">Last (UTC)</th>
                   </tr>
                 </thead>
@@ -1167,7 +1129,7 @@ export default async function AdminDashboardPage({
                   {leaderboard.length > 0 ? (
                     leaderboard.map(([slug, stat]) => (
                       <tr key={slug} className="hover:bg-[#FAFAFA]">
-                        <td className="max-w-[160px] truncate px-4 py-2.5 font-medium text-[#18181B]">
+                        <td className="max-w-[180px] truncate px-4 py-2.5 font-medium text-[#18181B]">
                           {slug}
                         </td>
                         <td className="px-3 py-2.5 font-bold text-[#18181B]">
@@ -1175,9 +1137,6 @@ export default async function AdminDashboardPage({
                         </td>
                         <td className="px-3 py-2.5 text-[#EA580C]">
                           {stat.amazon}
-                        </td>
-                        <td className="px-3 py-2.5 text-[#0F172A]">
-                          {stat.jumia}
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right text-[11px] text-[#71717A]">
                           {formatTimestamp(stat.latest)}
@@ -1187,7 +1146,7 @@ export default async function AdminDashboardPage({
                   ) : (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={4}
                         className="px-5 py-6 text-center text-[#71717A]"
                       >
                         No outbound clicks recorded yet. Use &ldquo;Run
@@ -1228,13 +1187,7 @@ export default async function AdminDashboardPage({
                           {click.product_slug}
                         </td>
                         <td className="px-3 py-2">
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                              click.store === "amazon"
-                                ? "bg-[#EA580C]/10 text-[#EA580C]"
-                                : "bg-[#0F172A]/10 text-[#0F172A]"
-                            }`}
-                          >
+                          <span className="rounded bg-[#EA580C]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#EA580C]">
                             {click.store}
                           </span>
                         </td>
@@ -1252,7 +1205,7 @@ export default async function AdminDashboardPage({
                         colSpan={5}
                         className="px-4 py-6 text-center text-[#71717A]"
                       >
-                        Click any Amazon or Jumia CTA on the storefront to test
+                        Click any Buy on Amazon CTA on the storefront to test
                         live telemetry.
                       </td>
                     </tr>
@@ -1278,12 +1231,12 @@ export default async function AdminDashboardPage({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left text-xs">
+            <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
                 <tr>
                   <th className="px-5 py-3">Product</th>
                   <th className="px-3 py-3">Category</th>
-                  <th className="px-3 py-3">Tiers</th>
+                  <th className="px-3 py-3">ASIN</th>
                   <th className="px-3 py-3">Rating</th>
                   <th className="px-3 py-3">Status</th>
                   <th className="px-3 py-3">Verified (UTC)</th>
@@ -1319,9 +1272,7 @@ export default async function AdminDashboardPage({
                         {product.categorySlug}
                       </td>
                       <td className="px-3 py-3 font-mono text-[#18181B]">
-                        {product.hasAmazon ? product.amazonPriceTier ?? "$" : "—"}
-                        {" / "}
-                        {product.hasJumia ? product.jumiaPriceTier ?? "₦" : "—"}
+                        {product.amazonAsin ?? "URL"}
                       </td>
                       <td className="px-3 py-3 font-mono font-semibold text-[#18181B]">
                         ★ {product.rating.toFixed(1)}
@@ -1460,11 +1411,11 @@ export default async function AdminDashboardPage({
                   ? `Editing: ${editingProduct.title}`
                   : isDuplicateMode && duplicatingProduct
                   ? `Cloning: ${duplicatingProduct.title}`
-                  : "Add New Lab-Vetted Product"}
+                  : "Add New Curated Product"}
               </h2>
               <p className="text-xs text-[#71717A]">
-                Slugs auto-generate from the title. Supply Amazon, Jumia, or
-                both—only supplied store buttons appear live.
+                Slugs auto-generate from the title. Provide an Amazon URL or
+                ASIN to enable outbound Buy on Amazon links.
               </p>
             </div>
 
