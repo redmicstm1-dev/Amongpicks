@@ -46,7 +46,7 @@ interface AdminBlogFormProps {
 
 const BLOG_CATEGORY_OPTIONS = [
   { slug: "buying-guides", label: "Buying Guides" },
-  { slug: "power-resilience", label: "Power Resilience" },
+  { slug: "power-resilience", label: "Power & Charging" },
   { slug: "creator-setups", label: "Creator Setups" },
   { slug: "comparisons", label: "Comparisons" },
   { slug: "lab-notes", label: "Lab Notes" },
@@ -312,7 +312,7 @@ export function AdminBlogForm({
             required
             value={title}
             onChange={handleTitleChange}
-            placeholder="How to Size a LiFePO4 Power Station for Starlink"
+            placeholder="How to Size a LiFePO4 Power Station for Portable Work"
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -347,7 +347,7 @@ export function AdminBlogForm({
           <input
             name="subtitle"
             defaultValue={editingPost?.subtitle ?? ""}
-            placeholder="Quiet, fuel-free backup power math explained simply."
+            placeholder="Quiet, portable power math explained simply."
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -589,7 +589,7 @@ export function AdminBlogForm({
       {/* Rich Text Body Editor */}
       <div>
         <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-          Article Body * (Rich Text, Photos, Videos &amp; Inline Buy Links)
+          Article Body * (Rich Text, Photos, Videos &amp; Inline Amazon Buy Links)
         </label>
         <BlogRichTextEditor
           name="content_html"
@@ -611,7 +611,7 @@ export function AdminBlogForm({
             </span>
           </div>
           <p className="mt-1 text-xs text-[#71717A]">
-            Selected products display direct Amazon/Jumia buy buttons and review
+            Selected products display direct Amazon buy buttons and review
             links inside this article.
           </p>
 
@@ -667,8 +667,8 @@ export function AdminBlogForm({
           </label>
           <input
             name="tags"
-            defaultValue={editingPost?.tagsText ?? "blackout-backup, power-banks"}
-            placeholder="blackout-backup, starlink, usb-c-pd"
+            defaultValue={editingPost?.tagsText ?? "portable-power, usb-c-pd"}
+            placeholder="portable-power, gan-chargers, usb-c-pd"
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 font-mono text-xs focus:border-[#18181B] focus:outline-none"
           />
         </div>
@@ -725,7 +725,7 @@ export function AdminBlogForm({
           <button
             type="submit"
             disabled={isAnyUploadActive}
-            className="btn-nigeria px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
+            className="btn-international px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
           >
             {isUpdatingExisting ? "Update Article" : "Publish Article"}
           </button>
