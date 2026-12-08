@@ -1,4 +1,5 @@
 
+// File: src/components/ProductCard.tsx
 "use client";
 
 import { useState } from "react";
@@ -6,13 +7,14 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
+  ExternalLink,
   Heart,
   ImageOff,
   Scale,
   Sparkles,
   Star,
 } from "lucide-react";
-import { Product } from "@/types/product";
+import type { Product } from "@/types/product";
 
 interface ProductCardProps {
   product: Product;
@@ -26,8 +28,6 @@ interface ProductCardProps {
 const KNOWN_IMAGE_HOSTS = [
   "m.media-amazon.com",
   "images-na.ssl-images-amazon.com",
-  "ng.jumia.is",
-  "jumia.is",
 ];
 
 function isOptimizedImageHost(url: string): boolean {
@@ -35,8 +35,9 @@ function isOptimizedImageHost(url: string): boolean {
     const parsed = new URL(url);
 
     return (
-      KNOWN_IMAGE_HOSTS.includes(parsed.hostname) ||
-      parsed.hostname.endsWith(".supabase.co")
+      parsed.protocol === "https:" &&
+      (KNOWN_IMAGE_HOSTS.includes(parsed.hostname) ||
+        parsed.hostname.endsWith(".supabase.co"))
     );
   } catch {
     return false;
@@ -54,23 +55,38 @@ export function ProductCard({
   const [imgFailed, setImgFailed] = useState(false);
 
   const encodedSlug = encodeURIComponent(product.slug);
+  const detailsHref = `/reviews/${encodedSlug}`;
+  const amazonHref = `/go/${encodedSlug}?store=amazon&src=product-card`;
+
+  const hasImage =
+    typeof product.imageUrl === "string" &&
+    product.imageUrl.trim().length > 0;
+
   const useNextImage =
-    !imgFailed && isOptimizedImageHost(product.imageUrl);
+    hasImage && !imgFailed && isOptimizedImageHost(product.imageUrl);
+
+  const rating =
+    Number.isFinite(product.rating) && product.rating >= 0
+      ? product.rating
+      : null;
+
+  const reviewCount =
+    Number.isFinite(product.reviewCount) && product.reviewCount >= 0
+      ? product.reviewCount
+      : null;
 
   return (
     <article
       className={`editorial-card group flex flex-col justify-between p-5 transition-all ${
-        isCompared
-          ? "border-accent/60 ring-1 ring-accent/40"
-          : ""
+        isCompared ? "border-accent/60 ring-1 ring-accent/40" : ""
       }`}
     >
       <div>
-        {/* Top Meta Row: Verdict Badge / Brand + Favorite Heart Button */}
+        {/* Product Badge and Quick Actions */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             {product.verdictBadge ? (
-              <span className="inline-flex shrink-0 items-center rounded-md bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold tracking-tight text-white uppercase">
+              <span className="inline-flex max-w-full shrink-0 items-center rounded-md bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold tracking-tight text-white uppercase">
                 {product.verdictBadge}
               </span>
             ) : (
@@ -80,12 +96,17 @@ export function ProductCard({
             )}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {onToggleCompare && (
               <button
                 type="button"
                 onClick={() => onToggleCompare(product)}
                 aria-pressed={isCompared}
+                aria-label={
+                  isCompared
+                    ? `Remove ${product.title} from comparison`
+                    : `Add ${product.title} to comparison`
+                }
                 title={
                   isCompared
                     ? `Remove ${product.title} from comparison`
@@ -121,25 +142,24 @@ export function ProductCard({
             >
               <Heart
                 className={`h-4 w-4 transition-colors ${
-                  isFavorite
-                    ? "fill-red-500 text-red-500"
-                    : ""
+                  isFavorite ? "fill-red-500 text-red-500" : ""
                 }`}
               />
             </button>
           </div>
         </div>
 
-        {/* Clean White Studio Product Frame */}
+        {/* Product Image */}
         <Link
-          href={`/reviews/${encodedSlug}`}
+          href={detailsHref}
+          aria-label={`View details for ${product.title}`}
           className="relative mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-hairline/70 bg-white p-4 transition-colors hover:border-hairline-strong"
         >
-          {imgFailed || !product.imageUrl ? (
+          {!hasImage || imgFailed ? (
             <div className="flex flex-col items-center gap-1.5 text-ink-subtle">
               <ImageOff className="h-7 w-7" />
               <span className="font-mono text-[10px] uppercase">
-                {product.brand}
+                {product.brand || "Product image unavailable"}
               </span>
             </div>
           ) : useNextImage ? (
@@ -163,38 +183,62 @@ export function ProductCard({
           )}
         </Link>
 
-        {/* Star Rating & Review Count */}
-        <div className="mb-2 flex items-center gap-1.5 font-mono text-xs text-ink-muted">
-          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-          <span className="font-bold text-ink">
-            {product.rating.toFixed(1)}
-          </span>
-          <span className="text-ink-subtle">
-            ({product.reviewCount.toLocaleString()} reviews)
-          </span>
-        </div>
+        {/* Product Rating and Review Count */}
+        {rating !== null && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-muted">
+            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+
+            <span className="font-bold text-ink">
+              {rating.toFixed(1)}
+            </span>
+
+            {reviewCount !== null && (
+              <span className="text-ink-subtle">
+                ({reviewCount.toLocaleString()} reviews)
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Product Title */}
-        <Link
-          href={`/reviews/${encodedSlug}`}
-          className="block"
-        >
+        <Link href={detailsHref} className="block">
           <h3 className="font-display text-base font-bold leading-snug text-ink transition-colors hover:text-accent">
             {product.title}
           </h3>
         </Link>
+
+        {/* Brand */}
+        {product.brand && (
+          <p className="mt-1 font-mono text-[11px] text-ink-subtle">
+            {product.brand}
+          </p>
+        )}
       </div>
 
       {/* Product Actions */}
       <div className="mt-5 flex flex-col gap-2 border-t border-hairline pt-4">
-        <Link
-          href={`/reviews/${encodedSlug}`}
+        {/* Primary Amazon Affiliate Action */}
+        <a
+          href={amazonHref}
+          target="_blank"
+          rel="nofollow sponsored noopener noreferrer"
+          aria-label={`Buy ${product.title} on Amazon`}
           className="btn-international flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold"
+        >
+          <span>Buy on Amazon</span>
+          <ExternalLink className="h-3.5 w-3.5" />
+        </a>
+
+        {/* Secondary Product Details Action */}
+        <Link
+          href={detailsHref}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-hairline bg-white py-2.5 text-xs font-semibold text-ink transition-colors hover:border-ink hover:bg-canvas"
         >
           <span>Check Details</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
 
+        {/* AI Product Assistance */}
         {onAskAiAboutProduct && (
           <button
             type="button"
