@@ -1,3 +1,4 @@
+
 // File: src/components/EditorialHero.tsx
 "use client";
 
@@ -32,10 +33,10 @@ const PERSONAS: {
   label: string;
   icon: ComponentType<{ className?: string }>;
 }[] = [
-  { id: "all", label: "All Verified Picks", icon: CheckCircle2 },
-  { id: "home-backup", label: "Home Office Backup", icon: BatteryCharging },
+  { id: "all", label: "All Products", icon: CheckCircle2 },
+  { id: "home-backup", label: "Home & Office Power", icon: BatteryCharging },
   { id: "creator-desk", label: "Creator Desk", icon: Briefcase },
-  { id: "laptop-power", label: "100W+ Laptop Power", icon: Laptop },
+  { id: "laptop-power", label: "Laptop & Tech Gear", icon: Laptop },
   { id: "travel-edc", label: "Travel & Daily Carry", icon: Plane },
 ];
 
@@ -63,24 +64,26 @@ export function EditorialHero({
 
   const handleAiSubmit = (e: FormEvent) => {
     e.preventDefault();
+
     if (!aiInput.trim()) {
       onLaunchAiWithPrompt(
-        "Recommend a reliable USB-C power bank or wall charger on Amazon for laptops and everyday travel."
+        "Help me discover useful technology, power solutions, creator desk equipment, or productivity accessories. Compare their features, practical value, and suitability for my needs."
       );
       return;
     }
+
     onLaunchAiWithPrompt(aiInput.trim());
     setAiInput("");
   };
 
   const handleScrollToCatalog = () => {
-    const grid = document.querySelector(
-      'section[aria-label="Verified Product Picks"]'
-    );
+    const grid = document.querySelector("#product-discovery");
+
     if (grid) {
       grid.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
+
     window.scrollBy({ top: 520, behavior: "smooth" });
   };
 
@@ -92,12 +95,12 @@ export function EditorialHero({
     <section className="border-b border-hairline bg-white">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8 lg:py-14">
         <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Left Column: Global Storefront Value Proposition, Primary Buttons & AI Matcher */}
+          {/* Left Column: Brand Value Proposition & AI Product Discovery */}
           <div className="lg:col-span-6">
             <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-hairline bg-canvas px-3 py-1">
               <span className="inline-flex h-2 w-2 rounded-full bg-[#15803D]" />
               <span className="font-mono text-[11px] font-semibold tracking-wide text-ink uppercase">
-                {totalVerifiedCount} Curated Picks
+                {totalVerifiedCount} Curated Products
               </span>
               <span className="text-hairline-strong">·</span>
               <span className="font-mono text-[11px] text-ink-muted">
@@ -106,25 +109,26 @@ export function EditorialHero({
             </div>
 
             <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-ink sm:text-4xl lg:text-[2.85rem] lg:leading-[1.08]">
-              Power &amp; Desk Gear Built for{" "}
-              <span className="text-accent">Everyday Reliability.</span>
+              Discover Better Gear for{" "}
+              <span className="text-accent">Everyday Life.</span>
             </h1>
 
             <p className="mt-4 max-w-xl text-base leading-relaxed text-ink-muted sm:text-[17px]">
-              Compare practical power banks, GaN chargers, creator desk hubs, and
-              portable power stations—with direct links to{" "}
+              Explore technology, power solutions, creator desk equipment, and
+              productivity accessories. Get researched insights, useful
+              comparisons, and curated recommendations, with direct links to{" "}
               <strong className="font-semibold text-ink">Amazon</strong> for
-              global shoppers.
+              shoppers worldwide.
             </p>
 
-            {/* Storefront Primary & Secondary CTA Buttons */}
+            {/* Primary & Secondary CTA Buttons */}
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={handleScrollToCatalog}
                 className="btn-international inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold"
               >
-                <span>Explore Verified Picks</span>
+                <span>Explore Products</span>
                 <ArrowDownRight className="h-4 w-4" />
               </button>
 
@@ -132,7 +136,7 @@ export function EditorialHero({
                 type="button"
                 onClick={() =>
                   onLaunchAiWithPrompt(
-                    "Help me pick a reliable USB-C power bank, GaN charger, or desk hub on Amazon."
+                    "Help me discover the right technology, power solution, creator desk equipment, or productivity accessory for my needs. Compare practical features, value, and suitability."
                   )
                 }
                 className="btn-region-secondary inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold"
@@ -142,7 +146,7 @@ export function EditorialHero({
               </button>
             </div>
 
-            {/* Compact Direct AI Prompt Bar */}
+            {/* AI Product Discovery Prompt */}
             <form
               onSubmit={handleAiSubmit}
               className="mt-5 flex flex-col gap-2 rounded-2xl border border-hairline bg-canvas p-2 sm:flex-row sm:items-center"
@@ -153,31 +157,32 @@ export function EditorialHero({
                   type="text"
                   value={aiInput}
                   onChange={(e) => setAiInput(e.target.value)}
-                  placeholder='Ask AI: "Best compact GaN charger or USB-C hub for laptops..."'
+                  placeholder='Ask AI: "Help me find the right gear for my setup..."'
                   className="w-full rounded-xl bg-transparent py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-ink-subtle focus:bg-white focus:outline-none"
                 />
               </div>
+
               <button
                 type="submit"
                 className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-ink/90"
               >
-                <span>Match Gear</span>
+                <span>Find My Gear</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </form>
 
-            {/* Trust & Compliance Strip */}
+            {/* Product Information & Affiliate Disclosure */}
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 font-mono text-[11px] text-ink-subtle">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
-                Spec-checked wattage &amp; port details
+                Clear product details &amp; key specifications
               </span>
               <span>·</span>
               <span>Amazon affiliate links</span>
             </div>
           </div>
 
-          {/* Right Column: Storefront Studio Product Bento Showcase */}
+          {/* Right Column: Featured Product Showcase */}
           <div className="lg:col-span-6">
             <div className="rounded-2xl border border-hairline bg-canvas p-3.5 sm:p-4">
               {spotlight && (
@@ -189,6 +194,7 @@ export function EditorialHero({
                           <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-white">
                             {spotlight.verdictBadge ?? "Featured Pick"}
                           </span>
+
                           <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-ink">
                             <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
                             {spotlight.rating.toFixed(1)}
@@ -232,7 +238,7 @@ export function EditorialHero({
                           href={`/reviews/${spotlight.slug}`}
                           className="inline-flex items-center gap-1 rounded-lg border border-hairline bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-ink"
                         >
-                          <span>Review</span>
+                          <span>View Details</span>
                           <ArrowRight className="h-3 w-3" />
                         </Link>
                       </div>
@@ -253,11 +259,13 @@ export function EditorialHero({
                 </div>
               )}
 
-              {/* Secondary Storefront Display Tiles */}
+              {/* Secondary Featured Products */}
               {secondaryPicks.length > 0 && (
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {secondaryPicks.map((item) => {
-                    const primarySpec = Object.values(item.specs).find(Boolean);
+                    const primarySpec = Object.values(item.specs).find(
+                      Boolean
+                    );
 
                     return (
                       <Link
@@ -296,8 +304,9 @@ export function EditorialHero({
                               <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
                               {item.rating.toFixed(1)}
                             </span>
+
                             <span className="inline-flex items-center gap-0.5 text-ink group-hover:text-accent">
-                              <span>Inspect</span>
+                              <span>Explore</span>
                               <ArrowRight className="h-2.5 w-2.5" />
                             </span>
                           </div>
@@ -311,19 +320,20 @@ export function EditorialHero({
           </div>
         </div>
 
-        {/* Bottom Use-Case Persona Strip */}
+        {/* Product Discovery by Use Case */}
         <div className="mt-8 border-t border-hairline pt-5">
           <div className="mb-2.5 flex items-center justify-between">
             <span className="font-mono text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
-              Shop by Use-Case
+              Explore by Use Case
             </span>
+
             {activePersona !== "all" && (
               <button
                 type="button"
                 onClick={() => onSelectPersona("all")}
                 className="font-mono text-xs text-accent hover:underline"
               >
-                Reset use-case
+                Show all products
               </button>
             )}
           </div>
@@ -332,6 +342,7 @@ export function EditorialHero({
             {PERSONAS.map((persona) => {
               const Icon = persona.icon;
               const isActive = activePersona === persona.id;
+
               return (
                 <button
                   key={persona.id}
