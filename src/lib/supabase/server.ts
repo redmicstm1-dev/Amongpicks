@@ -3,50 +3,39 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { SEED_PRODUCTS } from "@/data/seedProducts";
-import type { EditorialBadge, PersonaTag, Product } from "@/types/product";
+import type {
+  ContactMessage,
+  EditorialBadge,
+  PersonaTag,
+  Product,
+  ProductReview,
+} from "@/types/product";
 
-/**
- * Supports both the original `ProductRow` column names and the snake_case
- * column names created in `supabase/schema.sql`.
- */
 export interface ProductRow {
   id: string;
   slug: string;
-
-  // Identifiers
   asin?: string | null;
   amazon_asin?: string | null;
-  jumia_sku?: string | null;
-
-  // Core metadata
   title?: string | null;
   name?: string | null;
   brand: string;
   category_slug: string;
   verdict_badge?: string | null;
+  tagline?: string | null;
   summary?: string | null;
   editorial_summary?: string | null;
   review_body?: string | null;
   image_url: string;
+  gallery_urls?: unknown;
+  video_url?: string | null;
   rating: number | string;
   review_count: number | string;
-
-  // Dual-market affiliate URLs & price tiers
   amazon_url?: string | null;
-  amazon_price_tier?: string | null;
-  price_tier_global?: string | null;
-  jumia_url?: string | null;
-  jumia_price_tier?: string | null;
-  price_tier_ng?: string | null;
-
-  // Structured data
   specs?: Record<string, unknown> | null;
   pros?: string[] | null;
   cons?: string[] | string | null;
   personas?: string[] | null;
   persona_tags?: string[] | null;
-
-  // Flags & timestamps
   is_featured: boolean;
   is_published: boolean;
   verified_at: string;
@@ -73,9 +62,6 @@ function isValidHttpUrl(value: string | undefined): value is string {
   return /^https?:\/\//i.test(value);
 }
 
-/**
- * Returns true when public Supabase environment variables are valid and non-placeholder.
- */
 export function isSupabaseConfigured(): boolean {
   const { url, anonKey } = getPublicSupabaseCredentials();
 
@@ -87,9 +73,6 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
-/**
- * Returns true when the server-only Service-Role key is configured and non-placeholder.
- */
 export function isSupabaseAdminConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -126,10 +109,33 @@ function normalizeSpecs(
   return normalized;
 }
 
-/**
- * Stateless public Supabase client (no cookies) for reading RLS-public published
- * products and categories without opting SEO pages out of static/ISR caching.
- */
+function normalizeGalleryUrls(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => /^https?:\/\//i.test(item));
+}
+
+function normalizePersonaTags(rawList: string[]): PersonaTag[] {
+  const validSet = new Set<PersonaTag>([
+    "everyday-value",
+    "creator-desk",
+    "home-backup",
+    "laptop-power",
+    "travel-edc",
+  ]);
+
+  const mapped: PersonaTag[] = [];
+  for (const raw of rawList) {
+    const clean = raw === "under-100" ? "everyday-value" : raw;
+    if (validSet.has(clean as PersonaTag) && !mapped.includes(clean as PersonaTag)) {
+      mapped.push(clean as PersonaTag);
+    }
+  }
+  return mapped;
+}
+
 export function createSupabasePublicClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null;
 
@@ -142,9 +148,6 @@ export function createSupabasePublicClient(): SupabaseClient | null {
   });
 }
 
-/**
- * Cookie-aware Supabase client for Server Components, Server Actions, and Route Handlers.
- */
 export async function createSupabaseServerClient(): Promise<SupabaseClient | null> {
   if (!isSupabaseConfigured()) return null;
 
@@ -166,17 +169,13 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
             );
           });
         } catch {
-          // Ignored when called from a read-only Server Component render
+          // Ignored in read-only Server Component renders
         }
       },
     },
   });
 }
 
-/**
- * Privileged Service-Role client for server-only telemetry inserts (/go/[slug])
- * and protected /admin mutations. Never expose this client to the browser.
- */
 export function createSupabaseAdminClient(): SupabaseClient | null {
   if (!isSupabaseAdminConfigured()) {
     return null;
@@ -193,22 +192,17 @@ export function createSupabaseAdminClient(): SupabaseClient | null {
   });
 }
 
-/**
- * Maps a PostgreSQL `products` row (snake_case) to the frontend `Product` contract (camelCase).
- */
 export function mapProductRowToProduct(row: ProductRow): Product {
-  // Enforce the strict 3-bullet tuple expected by ProductCard & ComparisonDrawer
   const rawPros = Array.isArray(row.pros)
     ? row.pros.map((item) => item?.trim()).filter((item): item is string => Boolean(item))
     : [];
 
   const normalizedPros: [string, string, string] = [
     rawPros[0] || "Lab-vetted build quality and verified power performance",
-    rawPros[1] || "Reliable stock availability across global & Nigerian stores",
+    rawPros[1] || "Consistent multi-device USB-C power negotiation",
     rawPros[2] || "Backed by verified buyer ratings and editorial testing",
   ];
 
-  // Normalize `cons` safely whether stored as `text[]` or a single `text` column
   const normalizedCons: string[] = Array.isArray(row.cons)
     ? row.cons.map((item) => item?.trim()).filter((item): item is string => Boolean(item))
     : typeof row.cons === "string" && row.cons.trim().length > 0
@@ -217,13 +211,6 @@ export function mapProductRowToProduct(row: ProductRow): Product {
 
   const amazonAsin = nonEmptyString(row.asin) ?? nonEmptyString(row.amazon_asin);
   const amazonUrl = nonEmptyString(row.amazon_url);
-  const amazonPriceTier =
-    nonEmptyString(row.amazon_price_tier) ?? nonEmptyString(row.price_tier_global);
-
-  const jumiaSku = nonEmptyString(row.jumia_sku);
-  const jumiaUrl = nonEmptyString(row.jumia_url);
-  const jumiaPriceTier =
-    nonEmptyString(row.jumia_price_tier) ?? nonEmptyString(row.price_tier_ng);
 
   const rawPersonas = Array.isArray(row.personas)
     ? row.personas
@@ -241,40 +228,33 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     brand: row.brand,
     categorySlug: row.category_slug,
     verdictBadge: (nonEmptyString(row.verdict_badge) as EditorialBadge) ?? undefined,
+    tagline: nonEmptyString(row.tagline),
     editorialSummary:
       nonEmptyString(row.summary) ?? nonEmptyString(row.editorial_summary) ?? "",
+    reviewBody: nonEmptyString(row.review_body),
     pros: normalizedPros,
     cons: normalizedCons,
     specs: normalizeSpecs(row.specs),
-    personas: rawPersonas as PersonaTag[],
+    personas: normalizePersonaTags(rawPersonas),
     rating: Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : 4.5,
     reviewCount:
       Number.isFinite(parsedReviewCount) && parsedReviewCount >= 0
         ? Math.trunc(parsedReviewCount)
         : 0,
     imageUrl: row.image_url,
+    galleryUrls: normalizeGalleryUrls(row.gallery_urls),
+    videoUrl: nonEmptyString(row.video_url),
 
-    // International Storefront (Amazon Associates)
     amazonAsin,
     amazonUrl,
-    amazonPriceTier: amazonPriceTier as Product["amazonPriceTier"],
     hasAmazon: Boolean(amazonUrl || amazonAsin),
 
-    // Nigeria Storefront (Jumia KOL)
-    jumiaSku,
-    jumiaUrl,
-    jumiaPriceTier: jumiaPriceTier as Product["jumiaPriceTier"],
-    hasJumia: Boolean(jumiaUrl || jumiaSku),
-
     isFeatured: Boolean(row.is_featured),
+    isPublished: Boolean(row.is_published),
     verifiedAt: row.verified_at || new Date().toISOString(),
   };
 }
 
-/**
- * Fetches all published products from Supabase, ordered by featured status and rating.
- * Falls back gracefully to local `SEED_PRODUCTS` if Supabase is unconfigured or empty.
- */
 export async function getPublishedProducts(): Promise<Product[]> {
   try {
     const supabase = createSupabasePublicClient();
@@ -288,7 +268,7 @@ export async function getPublishedProducts(): Promise<Product[]> {
       .order("rating", { ascending: false });
 
     if (error) {
-      console.warn("[Supabase] getPublishedProducts fallback to seed:", error.message);
+      console.warn("[Supabase] getPublishedProducts fallback:", error.message);
       return SEED_PRODUCTS;
     }
 
@@ -303,9 +283,6 @@ export async function getPublishedProducts(): Promise<Product[]> {
   }
 }
 
-/**
- * Fetches published products filtered by category slug, with `SEED_PRODUCTS` fallback.
- */
 export async function getProductsByCategory(
   categorySlug: string
 ): Promise<Product[]> {
@@ -338,9 +315,6 @@ export async function getProductsByCategory(
   return SEED_PRODUCTS.filter((item) => item.categorySlug === normalizedSlug);
 }
 
-/**
- * Fetches a single published product by its URL slug, falling back to `SEED_PRODUCTS`.
- */
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   const normalizedSlug = slug.trim();
   if (!normalizedSlug) return null;
@@ -366,4 +340,83 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
   }
 
   return SEED_PRODUCTS.find((item) => item.slug === normalizedSlug) ?? null;
+}
+
+export async function getApprovedProductReviews(
+  productSlug: string
+): Promise<ProductReview[]> {
+  const cleanSlug = productSlug.trim();
+  if (!cleanSlug) return [];
+
+  try {
+    const supabase = createSupabasePublicClient();
+    if (!supabase) return [];
+
+    const { data, error } = await supabase
+      .from("product_reviews")
+      .select("*")
+      .eq("product_slug", cleanSlug)
+      .eq("is_approved", true)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error || !data) return [];
+
+    return (
+      data as Array<{
+        id: string;
+        product_slug: string;
+        reviewer_name: string;
+        rating: number;
+        title: string;
+        comment: string;
+        is_approved: boolean;
+        created_at: string;
+      }>
+    ).map((row) => ({
+      id: row.id,
+      productSlug: row.product_slug,
+      reviewerName: row.reviewer_name,
+      rating: Number(row.rating) || 5,
+      title: row.title,
+      comment: row.comment,
+      isApproved: Boolean(row.is_approved),
+      createdAt: row.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function getContactMessagesForAdmin(): Promise<ContactMessage[]> {
+  const supabaseAdmin = createSupabaseAdminClient();
+  if (!supabaseAdmin) return [];
+
+  const { data, error } = await supabaseAdmin
+    .from("contact_messages")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error || !data) return [];
+
+  return (
+    data as Array<{
+      id: string;
+      name: string;
+      email: string;
+      subject: string;
+      message: string;
+      is_read: boolean;
+      created_at: string;
+    }>
+  ).map((row) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    subject: row.subject,
+    message: row.message,
+    isRead: Boolean(row.is_read),
+    createdAt: row.created_at,
+  }));
 }
