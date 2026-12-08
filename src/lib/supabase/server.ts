@@ -1,8 +1,7 @@
-// File: src/lib/supabase/server.ts
+
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { SEED_PRODUCTS } from "@/data/seedProducts";
 import type {
   ContactMessage,
   EditorialBadge,
@@ -57,7 +56,7 @@ function getPublicSupabaseCredentials() {
   return { url, anonKey };
 }
 
-function isValidHttpUrl(value: string | undefined): value is string {
+function isValidHttpUrl(value: string | undefined): boolean {
   if (!value) return false;
   return /^https?:\/\//i.test(value);
 }
@@ -99,18 +98,23 @@ function normalizeSpecs(
   }
 
   const normalized: Record<string, string> = {};
+
   for (const [key, val] of Object.entries(rawSpecs)) {
     if (val === null || val === undefined) continue;
+
     const strVal = String(val).trim();
+
     if (strVal.length > 0) {
       normalized[key] = strVal;
     }
   }
+
   return normalized;
 }
 
 function normalizeGalleryUrls(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
+
   return raw
     .filter((item): item is string => typeof item === "string")
     .map((item) => item.trim())
@@ -127,12 +131,18 @@ function normalizePersonaTags(rawList: string[]): PersonaTag[] {
   ]);
 
   const mapped: PersonaTag[] = [];
+
   for (const raw of rawList) {
     const clean = raw === "under-100" ? "everyday-value" : raw;
-    if (validSet.has(clean as PersonaTag) && !mapped.includes(clean as PersonaTag)) {
+
+    if (
+      validSet.has(clean as PersonaTag) &&
+      !mapped.includes(clean as PersonaTag)
+    ) {
       mapped.push(clean as PersonaTag);
     }
   }
+
   return mapped;
 }
 
@@ -140,6 +150,7 @@ export function createSupabasePublicClient(): SupabaseClient | null {
   if (!isSupabaseConfigured()) return null;
 
   const { url, anonKey } = getPublicSupabaseCredentials();
+
   return createClient(url!, anonKey!, {
     auth: {
       autoRefreshToken: false,
@@ -177,9 +188,7 @@ export async function createSupabaseServerClient(): Promise<SupabaseClient | nul
 }
 
 export function createSupabaseAdminClient(): SupabaseClient | null {
-  if (!isSupabaseAdminConfigured()) {
-    return null;
-  }
+  if (!isSupabaseAdminConfigured()) return null;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!.trim();
@@ -198,9 +207,9 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     : [];
 
   const normalizedPros: [string, string, string] = [
-    rawPros[0] || "Lab-vetted build quality and verified power performance",
-    rawPros[1] || "Consistent multi-device USB-C power negotiation",
-    rawPros[2] || "Backed by verified buyer ratings and editorial testing",
+    rawPros[0] || "Product features and specifications",
+    rawPros[1] || "Designed for its intended use cases",
+    rawPros[2] || "Key features to consider before buying",
   ];
 
   const normalizedCons: string[] = Array.isArray(row.cons)
@@ -209,7 +218,8 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     ? [row.cons.trim()]
     : [];
 
-  const amazonAsin = nonEmptyString(row.asin) ?? nonEmptyString(row.amazon_asin);
+  const amazonAsin =
+    nonEmptyString(row.asin) ?? nonEmptyString(row.amazon_asin);
   const amazonUrl = nonEmptyString(row.amazon_url);
 
   const rawPersonas = Array.isArray(row.personas)
@@ -230,13 +240,16 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     verdictBadge: (nonEmptyString(row.verdict_badge) as EditorialBadge) ?? undefined,
     tagline: nonEmptyString(row.tagline),
     editorialSummary:
-      nonEmptyString(row.summary) ?? nonEmptyString(row.editorial_summary) ?? "",
+      nonEmptyString(row.summary) ??
+      nonEmptyString(row.editorial_summary) ??
+      "",
     reviewBody: nonEmptyString(row.review_body),
     pros: normalizedPros,
     cons: normalizedCons,
     specs: normalizeSpecs(row.specs),
     personas: normalizePersonaTags(rawPersonas),
-    rating: Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : 4.5,
+    rating:
+      Number.isFinite(parsedRating) && parsedRating > 0 ? parsedRating : 4.5,
     reviewCount:
       Number.isFinite(parsedReviewCount) && parsedReviewCount >= 0
         ? Math.trunc(parsedReviewCount)
@@ -244,11 +257,9 @@ export function mapProductRowToProduct(row: ProductRow): Product {
     imageUrl: row.image_url,
     galleryUrls: normalizeGalleryUrls(row.gallery_urls),
     videoUrl: nonEmptyString(row.video_url),
-
     amazonAsin,
     amazonUrl,
     hasAmazon: Boolean(amazonUrl || amazonAsin),
-
     isFeatured: Boolean(row.is_featured),
     isPublished: Boolean(row.is_published),
     verifiedAt: row.verified_at || new Date().toISOString(),
@@ -258,7 +269,11 @@ export function mapProductRowToProduct(row: ProductRow): Product {
 export async function getPublishedProducts(): Promise<Product[]> {
   try {
     const supabase = createSupabasePublicClient();
-    if (!supabase) return SEED_PRODUCTS;
+
+    if (!supabase) {
+      console.error("[Supabase] Product catalogue unavailable: client not configured.");
+      return [];
+    }
 
     const { data, error } = await supabase
       .from("products")
@@ -268,18 +283,14 @@ export async function getPublishedProducts(): Promise<Product[]> {
       .order("rating", { ascending: false });
 
     if (error) {
-      console.warn("[Supabase] getPublishedProducts fallback:", error.message);
-      return SEED_PRODUCTS;
-    }
-
-    if (!data || data.length === 0) {
-      return SEED_PRODUCTS;
+      console.error("[Supabase] getPublishedProducts:", error.message);
+      return [];
     }
 
     return (data as ProductRow[]).map(mapProductRowToProduct);
   } catch (err) {
-    console.warn("[Supabase] getPublishedProducts exception fallback:", err);
-    return SEED_PRODUCTS;
+    console.error("[Supabase] getPublishedProducts exception:", err);
+    return [];
   }
 }
 
@@ -291,55 +302,57 @@ export async function getProductsByCategory(
 
   try {
     const supabase = createSupabasePublicClient();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .eq("is_published", true)
-        .eq("category_slug", normalizedSlug)
-        .order("is_featured", { ascending: false })
-        .order("rating", { ascending: false });
 
-      if (!error && data && data.length > 0) {
-        return (data as ProductRow[]).map(mapProductRowToProduct);
-      }
+    if (!supabase) return [];
 
-      if (error) {
-        console.warn("[Supabase] getProductsByCategory fallback:", error.message);
-      }
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .eq("is_published", true)
+      .eq("category_slug", normalizedSlug)
+      .order("is_featured", { ascending: false })
+      .order("rating", { ascending: false });
+
+    if (error) {
+      console.error("[Supabase] getProductsByCategory:", error.message);
+      return [];
     }
-  } catch (err) {
-    console.warn("[Supabase] getProductsByCategory exception fallback:", err);
-  }
 
-  return SEED_PRODUCTS.filter((item) => item.categorySlug === normalizedSlug);
+    return (data as ProductRow[]).map(mapProductRowToProduct);
+  } catch (err) {
+    console.error("[Supabase] getProductsByCategory exception:", err);
+    return [];
+  }
 }
 
-export async function getProductBySlug(slug: string): Promise<Product | null> {
+export async function getProductBySlug(
+  slug: string
+): Promise<Product | null> {
   const normalizedSlug = slug.trim();
   if (!normalizedSlug) return null;
 
   try {
     const supabase = createSupabasePublicClient();
-    if (supabase) {
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .eq("slug", normalizedSlug)
-        .eq("is_published", true)
-        .maybeSingle();
 
-      if (error) {
-        console.warn("[Supabase] getProductBySlug fallback:", error.message);
-      } else if (data) {
-        return mapProductRowToProduct(data as ProductRow);
-      }
+    if (!supabase) return null;
+
+    const { data, error } = await supabase
+      .from("products")
+      .select("*")
+      .eq("slug", normalizedSlug)
+      .eq("is_published", true)
+      .maybeSingle();
+
+    if (error) {
+      console.error("[Supabase] getProductBySlug:", error.message);
+      return null;
     }
-  } catch (err) {
-    console.warn("[Supabase] getProductBySlug exception fallback:", err);
-  }
 
-  return SEED_PRODUCTS.find((item) => item.slug === normalizedSlug) ?? null;
+    return data ? mapProductRowToProduct(data as ProductRow) : null;
+  } catch (err) {
+    console.error("[Supabase] getProductBySlug exception:", err);
+    return null;
+  }
 }
 
 export async function getApprovedProductReviews(
