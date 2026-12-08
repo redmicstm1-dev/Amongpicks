@@ -56,7 +56,10 @@ export function ProductCard({
 
   const encodedSlug = encodeURIComponent(product.slug);
   const detailsHref = `/reviews/${encodedSlug}`;
-  const amazonHref = `/go/${encodedSlug}?store=amazon&src=product-card`;
+
+  // Use the existing tracked Amazon redirect route.
+  // "grid" is a valid ClickSource in the current product type.
+  const amazonHref = `/go/${encodedSlug}?store=amazon&src=grid`;
 
   const hasImage =
     typeof product.imageUrl === "string" &&
@@ -65,15 +68,13 @@ export function ProductCard({
   const useNextImage =
     hasImage && !imgFailed && isOptimizedImageHost(product.imageUrl);
 
-  const rating =
-    Number.isFinite(product.rating) && product.rating >= 0
-      ? product.rating
-      : null;
+  const validRating =
+    Number.isFinite(product.rating) &&
+    product.rating >= 0 &&
+    product.rating <= 5;
 
-  const reviewCount =
-    Number.isFinite(product.reviewCount) && product.reviewCount >= 0
-      ? product.reviewCount
-      : null;
+  const validReviewCount =
+    Number.isFinite(product.reviewCount) && product.reviewCount >= 0;
 
   return (
     <article
@@ -184,17 +185,17 @@ export function ProductCard({
         </Link>
 
         {/* Product Rating and Review Count */}
-        {rating !== null && (
+        {validRating && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-muted">
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
 
             <span className="font-bold text-ink">
-              {rating.toFixed(1)}
+              {product.rating.toFixed(1)}
             </span>
 
-            {reviewCount !== null && (
+            {validReviewCount && (
               <span className="text-ink-subtle">
-                ({reviewCount.toLocaleString()} reviews)
+                ({product.reviewCount.toLocaleString()} reviews)
               </span>
             )}
           </div>
@@ -217,19 +218,30 @@ export function ProductCard({
 
       {/* Product Actions */}
       <div className="mt-5 flex flex-col gap-2 border-t border-hairline pt-4">
-        {/* Primary Amazon Affiliate Action */}
-        <a
-          href={amazonHref}
-          target="_blank"
-          rel="nofollow sponsored noopener noreferrer"
-          aria-label={`Buy ${product.title} on Amazon`}
-          className="btn-international flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold"
-        >
-          <span>Buy on Amazon</span>
-          <ExternalLink className="h-3.5 w-3.5" />
-        </a>
+        {/* Amazon Affiliate Purchase Action */}
+        {product.hasAmazon ? (
+          <a
+            href={amazonHref}
+            target="_blank"
+            rel="nofollow sponsored noopener noreferrer"
+            aria-label={`Buy ${product.title} on Amazon`}
+            className="btn-international flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold"
+          >
+            <span>Buy on Amazon</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        ) : (
+          <button
+            type="button"
+            disabled
+            title="An Amazon listing is not currently available for this product."
+            className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-hairline bg-canvas py-2.5 text-xs font-semibold text-ink-subtle opacity-70"
+          >
+            <span>Amazon Listing Unavailable</span>
+          </button>
+        )}
 
-        {/* Secondary Product Details Action */}
+        {/* AmongPicks Product Details */}
         <Link
           href={detailsHref}
           className="flex w-full items-center justify-center gap-2 rounded-lg border border-hairline bg-white py-2.5 text-xs font-semibold text-ink transition-colors hover:border-ink hover:bg-canvas"
