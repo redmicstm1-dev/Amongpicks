@@ -1,4 +1,6 @@
 
+// File: src/components/StorefrontClient.tsx
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -41,6 +43,7 @@ interface StorefrontClientProps {
 }
 
 const FAVORITES_STORAGE_KEY = "amongpicks_favorites_v1";
+const MAX_COMPARE_ITEMS = 3;
 
 const CATEGORY_TITLES: Record<string, string> = {
   "power-banks": "Power Banks",
@@ -50,15 +53,29 @@ const CATEGORY_TITLES: Record<string, string> = {
   "audio-wearables": "Audio & Wearables",
 };
 
+function normalizeFavoriteIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  return Array.from(
+    new Set(
+      value.filter(
+        (id): id is string =>
+          typeof id === "string" && id.trim().length > 0
+      )
+    )
+  );
+}
+
 export function StorefrontClient({
   initialProducts,
   initialFilters,
 }: StorefrontClientProps) {
   // Use only products supplied by the server.
   // No seed-product or hardcoded catalogue fallback.
-  const products = Array.isArray(initialProducts)
-    ? initialProducts
-    : [];
+  const products = useMemo(
+    () => (Array.isArray(initialProducts) ? initialProducts : []),
+    [initialProducts]
+  );
 
   // Global filter states
   const [activeCategory, setActiveCategory] = useState<string>(
@@ -98,6 +115,7 @@ export function StorefrontClient({
 
   // AI Concierge
   const [isAiOpen, setIsAiOpen] = useState<boolean>(false);
+
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(
     null
   );
@@ -109,14 +127,7 @@ export function StorefrontClient({
 
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
-
-        if (Array.isArray(parsed)) {
-          setFavoriteIds(
-            parsed.filter(
-              (id): id is string => typeof id === "string"
-            )
-          );
-        }
+        setFavoriteIds(normalizeFavoriteIds(parsed));
       }
     } catch {
       // Ignore unavailable or malformed local storage.
@@ -133,13 +144,7 @@ export function StorefrontClient({
 
         const parsed: unknown = JSON.parse(event.newValue);
 
-        if (Array.isArray(parsed)) {
-          setFavoriteIds(
-            parsed.filter(
-              (id): id is string => typeof id === "string"
-            )
-          );
-        }
+        setFavoriteIds(normalizeFavoriteIds(parsed));
       } catch {
         // Ignore malformed storage data.
       }
@@ -188,6 +193,7 @@ export function StorefrontClient({
 
       const queryString = params.toString();
       const nextUrl = queryString ? `/?${queryString}` : "/";
+
       const currentUrl =
         `${window.location.pathname}${window.location.search}`;
 
@@ -209,22 +215,24 @@ export function StorefrontClient({
 
   // Toggle and persist favorites.
   const handleToggleFavorite = (productId: string) => {
-    const exists = favoriteIds.includes(productId);
+    setFavoriteIds((previous) => {
+      const exists = previous.includes(productId);
 
-    const next = exists
-      ? favoriteIds.filter((id) => id !== productId)
-      : [...favoriteIds, productId];
+      const next = exists
+        ? previous.filter((id) => id !== productId)
+        : [...previous, productId];
 
-    setFavoriteIds(next);
+      try {
+        window.localStorage.setItem(
+          FAVORITES_STORAGE_KEY,
+          JSON.stringify(next)
+        );
+      } catch {
+        // Favorites remain available for the current session.
+      }
 
-    try {
-      window.localStorage.setItem(
-        FAVORITES_STORAGE_KEY,
-        JSON.stringify(next)
-      );
-    } catch {
-      // Favorites remain available for the current session.
-    }
+      return next;
+    });
   };
 
   // Toggle product comparison.
@@ -241,7 +249,7 @@ export function StorefrontClient({
         );
       }
 
-      if (previous.length >= 3) {
+      if (previous.length >= MAX_COMPARE_ITEMS) {
         return [...previous.slice(1), product];
       }
 
@@ -521,16 +529,16 @@ export function StorefrontClient({
               {products.length === 0
                 ? "No products available yet"
                 : favoritesOnly
-                ? "No saved favorites yet"
-                : "No products match those filters"}
+                  ? "No saved favorites yet"
+                  : "No products match those filters"}
             </h3>
 
             <p className="mt-1 max-w-md text-sm text-ink-muted">
               {products.length === 0
                 ? "Our product catalogue is currently being updated. Please check back soon for new discoveries and buying guides."
                 : favoritesOnly
-                ? "Tap the heart icon on any product card to save products you want to compare or revisit later."
-                : "Try clearing one of your filters or ask our AI Concierge to help you discover products that suit your needs."}
+                  ? "Tap the heart icon on any product card to save products you want to compare or revisit later."
+                  : "Try clearing one of your filters or ask our AI Concierge to help you discover products that suit your needs."}
             </p>
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
