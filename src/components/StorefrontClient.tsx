@@ -404,7 +404,7 @@ export function StorefrontClient({
               onClick={() => setFavoritesOnly(false)}
               className="font-mono text-[11px] font-semibold text-accent hover:underline"
             >
-              Show All Picks
+              Show All Products
             </button>
           </div>
         )}
@@ -423,9 +423,9 @@ export function StorefrontClient({
               className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-accent hover:underline"
             >
               <span>
-                Open Full Best{" "}
+                Explore{" "}
                 {CATEGORY_TITLES[activeCategory] ?? activeCategory}{" "}
-                Guide
+                Buying Guide
               </span>
               <ArrowRight className="h-3 w-3" />
             </Link>
@@ -434,8 +434,8 @@ export function StorefrontClient({
 
         {filteredProducts.length > 0 ? (
           <section
-            id="verified-picks"
-            aria-label="Verified Product Picks"
+            id="product-discovery"
+            aria-label="Technology, power and creator products"
             className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
             {filteredProducts.map((product) => (
@@ -452,7 +452,7 @@ export function StorefrontClient({
                 onToggleCompare={handleToggleCompare}
                 onAskAiAboutProduct={(prod) =>
                   handleOpenAiConcierge(
-                    `Is the ${prod.title} worth buying on Amazon, and what accessories pair best with it?`
+                    `Help me evaluate the ${prod.title}, its features, value, and whether it is a good fit for my needs.`
                   )
                 }
               />
@@ -465,13 +465,13 @@ export function StorefrontClient({
             <h3 className="mt-3 text-lg font-bold text-ink">
               {favoritesOnly
                 ? "No saved favorites yet"
-                : "No verified picks match those exact filters"}
+                : "No products match those filters"}
             </h3>
 
             <p className="mt-1 max-w-md text-sm text-ink-muted">
               {favoritesOnly
-                ? "Tap the heart icon on any product card to save gear you want to compare or revisit later."
-                : "Try clearing one of your filters or ask our AI Concierge to find a suitable alternative on Amazon."}
+                ? "Tap the heart icon on any product card to save products you want to compare or revisit later."
+                : "Try clearing one of your filters or ask our AI Concierge to help you discover products that suit your needs."}
             </p>
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -481,7 +481,7 @@ export function StorefrontClient({
                 className="btn-international"
               >
                 {favoritesOnly
-                  ? "Browse All Picks"
+                  ? "Explore All Products"
                   : "Reset All Filters"}
               </button>
 
@@ -490,8 +490,8 @@ export function StorefrontClient({
                 onClick={() =>
                   handleOpenAiConcierge(
                     searchQuery.trim()
-                      ? `Recommend a reliable alternative on Amazon for "${searchQuery.trim()}".`
-                      : "Help me pick the right Tech & Power gear on Amazon for my setup."
+                      ? `Help me find suitable technology, power, or creator desk products related to "${searchQuery.trim()}".`
+                      : "Help me discover technology, power solutions, creator desk equipment, and productivity products that suit my needs."
                   )
                 }
                 className="btn-region-secondary inline-flex items-center gap-1.5"
