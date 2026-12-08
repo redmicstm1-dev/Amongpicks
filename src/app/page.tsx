@@ -1,11 +1,9 @@
 // File: src/app/page.tsx
-import { cookies, headers } from "next/headers";
 import { getPublishedProducts } from "@/lib/supabase/server";
 import type {
   BadgeFilter,
   PersonaTag,
-  PriceTierFilter,
-  RegionCode,
+  Product,
   SortOption,
 } from "@/types/product";
 import { StorefrontClient } from "@/components/StorefrontClient";
@@ -17,9 +15,9 @@ interface HomePageProps {
     q?: string;
     category?: string;
     persona?: string;
-    tier?: string;
     rating?: string;
     badge?: string;
+    saved?: string;
     sort?: string;
   }>;
 }
@@ -33,8 +31,6 @@ const VALID_PERSONAS = new Set<PersonaTag>([
   "travel-edc",
 ]);
 
-const VALID_TIERS = new Set<PriceTierFilter>(["all", "budget", "mid", "pro"]);
-
 const VALID_BADGES = new Set<BadgeFilter>([
   "all",
   "Editor's Choice",
@@ -47,37 +43,20 @@ const VALID_SORTS = new Set<SortOption>([
   "featured",
   "rating-desc",
   "reviews-desc",
-  "tier-asc",
 ]);
 
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const [cookieStore, headersList, products, query] = await Promise.all([
-    cookies(),
-    headers(),
-    getPublishedProducts(),
-    searchParams,
-  ]);
+  let products: Product[] = [];
+  let query: Awaited<HomePageProps["searchParams"]> = {};
 
-  // 1. Respect manual user preference cookie if previously set
-  const savedPref = cookieStore.get("region_pref")?.value?.trim().toUpperCase();
-
-  // 2. Otherwise auto-detect IP country from Vercel / Cloudflare edge headers
-  const ipCountry = (
-    headersList.get("x-vercel-ip-country") ??
-    headersList.get("cf-ipcountry") ??
-    headersList.get("x-country-code") ??
-    process.env.NEXT_PUBLIC_DEFAULT_REGION ??
-    "GLOBAL"
-  )
-    .trim()
-    .toUpperCase();
-
-  const initialRegion: RegionCode =
-    savedPref === "NG" || savedPref === "GLOBAL"
-      ? savedPref
-      : ipCountry === "NG"
-      ? "NG"
-      : "GLOBAL";
+  try {
+    [products, query] = await Promise.all([
+      getPublishedProducts(),
+      searchParams,
+    ]);
+  } catch {
+    query = await searchParams;
+  }
 
   const initialFilters = {
     query:
@@ -89,13 +68,11 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     persona: VALID_PERSONAS.has(query.persona as PersonaTag)
       ? (query.persona as PersonaTag)
       : "all",
-    priceTier: VALID_TIERS.has(query.tier as PriceTierFilter)
-      ? (query.tier as PriceTierFilter)
-      : "all",
     minRating45: query.rating === "45",
     badge: VALID_BADGES.has(query.badge as BadgeFilter)
       ? (query.badge as BadgeFilter)
       : "all",
+    favoritesOnly: query.saved === "1",
     sortBy: VALID_SORTS.has(query.sort as SortOption)
       ? (query.sort as SortOption)
       : "featured",
@@ -103,8 +80,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   return (
     <StorefrontClient
-      initialProducts={products}
-      initialRegion={initialRegion}
+      initialProducts={Array.isArray(products) ? products : []}
       initialFilters={initialFilters}
     />
   );
