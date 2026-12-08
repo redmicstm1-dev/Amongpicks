@@ -2,7 +2,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cookies, headers } from "next/headers";
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,7 +21,7 @@ import {
 } from "@/lib/seo/jsonld";
 import { Footer } from "@/components/Footer";
 import { ShareButton } from "@/components/ShareButton";
-import type { Product, RegionCode } from "@/types/product";
+import type { Product } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 
@@ -31,31 +30,12 @@ interface ComparePageProps {
 }
 
 const PERSONA_LABELS: Record<string, string> = {
-  "under-100": "Under $100 / Budget",
+  "under-100": "Budget Friendly",
   "creator-desk": "Creator Desk",
   "home-backup": "Home Office Backup",
   "laptop-power": "100W+ Laptop Power",
   "travel-edc": "Travel & Daily Carry",
 };
-
-async function detectServerRegion(): Promise<RegionCode> {
-  const cookieStore = await cookies();
-  const cookiePref = cookieStore.get("region_pref")?.value;
-  if (cookiePref === "NG" || cookiePref === "GLOBAL") {
-    return cookiePref;
-  }
-
-  const headerStore = await headers();
-  const country = (
-    headerStore.get("x-vercel-ip-country") ??
-    headerStore.get("cf-ipcountry") ??
-    ""
-  )
-    .trim()
-    .toUpperCase();
-
-  return country === "NG" ? "NG" : "GLOBAL";
-}
 
 function resolveComparedPair(
   rawSlug: string,
@@ -87,34 +67,6 @@ function resolveComparedPair(
   return null;
 }
 
-function getTierDisplay(product: Product, region: RegionCode): string {
-  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
-  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
-
-  if (region === "NG") {
-    return ngTier ?? globalTier ?? "Check Live";
-  }
-  return globalTier ?? ngTier ?? "Check Live";
-}
-
-function getTierRank(product: Product, region: RegionCode): number {
-  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
-  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
-  const tier = region === "NG" ? ngTier ?? globalTier : globalTier ?? ngTier;
-  return tier ? tier.length : 99;
-}
-
-function formatStoreTiersSummary(product: Product): string {
-  const parts: string[] = [];
-  if (product.hasAmazon && product.amazonPriceTier) {
-    parts.push(`Global ${product.amazonPriceTier}`);
-  }
-  if (product.hasJumia && product.jumiaPriceTier) {
-    parts.push(`Nigeria ${product.jumiaPriceTier}`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : "Check Store";
-}
-
 function formatVerifiedDate(isoDate: string): string {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) return "Recently verified";
@@ -140,12 +92,12 @@ export async function generateMetadata({
   }
 
   const [left, right] = pair;
-  const title = `${left.title} vs ${right.title} — Side-by-Side Lab Comparison | AmongPicks`;
+  const title = `${left.title} vs ${right.title} — Side-by-Side Comparison | AmongPicks`;
   const description = `Compare ${left.title} (${left.rating.toFixed(
     1
   )}★) vs ${right.title} (${right.rating.toFixed(
     1
-  )}★) across specs, pros & cons, price tiers, and live store availability.`;
+  )}★) across specs, pros & cons, and Amazon availability.`;
 
   return {
     title,
@@ -161,69 +113,21 @@ export async function generateMetadata({
   };
 }
 
-function DualMarketBuyButtons({
-  product,
-  region,
-}: {
-  product: Product;
-  region: RegionCode;
-}) {
+function AmazonBuyButton({ product }: { product: Product }) {
   const amazonHref = `/go/${encodeURIComponent(
     product.slug
   )}?store=amazon&src=compare_page`;
-  const jumiaHref = `/go/${encodeURIComponent(
-    product.slug
-  )}?store=jumia&src=compare_page`;
 
-  const isAmazonPrimary = region === "GLOBAL" || !product.hasJumia;
-  const isJumiaPrimary = region === "NG" || !product.hasAmazon;
-
-  const amazonBtn = product.hasAmazon ? (
+  return (
     <a
       href={amazonHref}
       target="_blank"
       rel="nofollow sponsored noopener noreferrer"
-      className={
-        isAmazonPrimary
-          ? "btn-international flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium"
-      }
+      className="btn-international flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold"
     >
-      <span>🌍 International · Check Price on Amazon</span>
+      <span>Buy on Amazon</span>
       <ExternalLink className="h-3.5 w-3.5 shrink-0" />
     </a>
-  ) : null;
-
-  const jumiaBtn = product.hasJumia ? (
-    <a
-      href={jumiaHref}
-      target="_blank"
-      rel="nofollow sponsored noopener noreferrer"
-      className={
-        isJumiaPrimary
-          ? "btn-nigeria flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold"
-          : "btn-region-secondary flex w-full items-center justify-center gap-2 px-4 py-2 text-xs font-medium"
-      }
-    >
-      <span>🇳🇬 In Nigeria · Buy on Jumia</span>
-      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-    </a>
-  ) : null;
-
-  return (
-    <div className="space-y-2">
-      {region === "NG" ? (
-        <>
-          {jumiaBtn}
-          {amazonBtn}
-        </>
-      ) : (
-        <>
-          {amazonBtn}
-          {jumiaBtn}
-        </>
-      )}
-    </div>
   );
 }
 
@@ -231,11 +135,7 @@ export default async function CompareProductsPage({
   params,
 }: ComparePageProps) {
   const { slug } = await params;
-
-  const [catalog, region] = await Promise.all([
-    getPublishedProducts(),
-    detectServerRegion(),
-  ]);
+  const catalog = await getPublishedProducts();
 
   const pair = resolveComparedPair(slug, catalog);
   if (!pair) {
@@ -262,12 +162,10 @@ export default async function CompareProductsPage({
       ? left
       : right;
 
-  const leftTierRank = getTierRank(left, region);
-  const rightTierRank = getTierRank(right, region);
-  const valueWinner =
-    leftTierRank === rightTierRank
+  const reviewWinner =
+    left.reviewCount === right.reviewCount
       ? null
-      : leftTierRank < rightTierRank
+      : left.reviewCount > right.reviewCount
       ? left
       : right;
 
@@ -306,7 +204,7 @@ export default async function CompareProductsPage({
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
 
-      {/* Clean Header (No AP Badge) */}
+      {/* Clean Header */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link
@@ -317,8 +215,8 @@ export default async function CompareProductsPage({
           </Link>
 
           <div className="flex items-center gap-3">
-            <span className="rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-medium text-[#52525B]">
-              {region === "NG" ? "🇳🇬 Nigeria View" : "🌍 Global View"}
+            <span className="hidden rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-medium text-[#52525B] sm:inline-block">
+              Global Amazon
             </span>
             <Link
               href="/"
@@ -332,14 +230,14 @@ export default async function CompareProductsPage({
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        {/* Mandatory Subtle Top-of-Page Affiliate Disclosure */}
+        {/* Mandatory Top-of-Page Amazon Affiliate Disclosure */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 py-2.5 text-xs text-[#52525B]">
           <p>
             <span className="font-semibold text-[#18181B]">
-              Editorial Transparency:
+              Affiliate Disclosure:
             </span>{" "}
-            AmongPicks earns from qualifying Amazon Associates &amp; Jumia
-            purchases at no extra cost to you.
+            As an Amazon Associate, AmongPicks earns from qualifying purchases
+            at no extra cost to you.
           </p>
           <Link
             href="/affiliate-disclosure"
@@ -355,7 +253,7 @@ export default async function CompareProductsPage({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#18181B]">
                 <Scale className="h-3.5 w-3.5 text-[#EA580C]" />
-                Head-to-Head Lab Comparison
+                Head-to-Head Comparison
               </span>
               <Link
                 href={`/compare/${right.slug}-vs-${left.slug}`}
@@ -367,7 +265,7 @@ export default async function CompareProductsPage({
 
             <ShareButton
               title={`${left.title} vs ${right.title} — AmongPicks Comparison`}
-              summary="Compare lab-vetted specs, ratings, and buying options side-by-side."
+              summary="Compare specs, ratings, and Amazon options side-by-side."
               path={`/compare/${left.slug}-vs-${right.slug}`}
             />
           </div>
@@ -377,8 +275,8 @@ export default async function CompareProductsPage({
             {right.title}
           </h1>
           <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-[#52525B] sm:text-base">
-            Side-by-side breakdown of lab-verified output, real-world
-            trade-offs, and live availability across supported storefronts.
+            Side-by-side breakdown of verified specifications, real-world
+            trade-offs, and Amazon availability.
           </p>
 
           {/* Quick Decision Callouts */}
@@ -387,7 +285,7 @@ export default async function CompareProductsPage({
               <Award className="mt-0.5 h-5 w-5 shrink-0 text-[#EA580C]" />
               <div>
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                  Highest Lab Rating
+                  Higher Rating
                 </span>
                 <p className="mt-0.5 font-display text-sm font-bold text-[#18181B]">
                   {ratingWinner
@@ -403,15 +301,14 @@ export default async function CompareProductsPage({
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" />
               <div>
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
-                  Lower {region === "NG" ? "Nigeria" : "Global"} Price Tier
+                  Most Reviewed
                 </span>
                 <p className="mt-0.5 font-display text-sm font-bold text-[#18181B]">
-                  {valueWinner
-                    ? `${valueWinner.title} (${getTierDisplay(
-                        valueWinner,
-                        region
-                      )})`
-                    : `Same Price Tier (${getTierDisplay(left, region)})`}
+                  {reviewWinner
+                    ? `${
+                        reviewWinner.title
+                      } (${reviewWinner.reviewCount.toLocaleString()} reviews)`
+                    : `Tie (${left.reviewCount.toLocaleString()} reviews each)`}
                 </p>
               </div>
             </div>
@@ -460,9 +357,7 @@ export default async function CompareProductsPage({
                 </p>
 
                 <div className="mt-4 flex items-center justify-between rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] px-3 py-2 font-mono text-xs">
-                  <span className="text-[#71717A]">
-                    {formatStoreTiersSummary(item)}
-                  </span>
+                  <span className="text-[#52525B]">{item.brand}</span>
                   <span className="text-[#15803D]">
                     Verified {formatVerifiedDate(item.verifiedAt)}
                   </span>
@@ -470,7 +365,7 @@ export default async function CompareProductsPage({
               </div>
 
               <div className="mt-5 space-y-3">
-                <DualMarketBuyButtons product={item} region={region} />
+                <AmazonBuyButton product={item} />
                 <Link
                   href={`/reviews/${item.slug}`}
                   className="inline-flex w-full items-center justify-center gap-1.5 py-1 font-mono text-xs font-medium text-[#52525B] hover:text-[#18181B] hover:underline"
@@ -507,7 +402,7 @@ export default async function CompareProductsPage({
               <tbody className="divide-y divide-[#E4E4E7]">
                 <tr className="hover:bg-[#FAFAFA]">
                   <td className="px-6 py-3.5 font-mono uppercase text-[#71717A]">
-                    Lab Rating
+                    Rating
                   </td>
                   <td className="px-5 py-3.5 font-mono font-semibold text-[#18181B]">
                     ★ {left.rating.toFixed(1)} (
@@ -516,18 +411,6 @@ export default async function CompareProductsPage({
                   <td className="px-5 py-3.5 font-mono font-semibold text-[#18181B]">
                     ★ {right.rating.toFixed(1)} (
                     {right.reviewCount.toLocaleString()} reviews)
-                  </td>
-                </tr>
-
-                <tr className="hover:bg-[#FAFAFA]">
-                  <td className="px-6 py-3.5 font-mono uppercase text-[#71717A]">
-                    Available Price Tiers
-                  </td>
-                  <td className="px-5 py-3.5 font-mono text-[#18181B]">
-                    {formatStoreTiersSummary(left)}
-                  </td>
-                  <td className="px-5 py-3.5 font-mono text-[#18181B]">
-                    {formatStoreTiersSummary(right)}
                   </td>
                 </tr>
 
