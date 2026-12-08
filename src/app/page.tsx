@@ -24,7 +24,7 @@ interface HomePageProps {
 
 const VALID_PERSONAS = new Set<PersonaTag>([
   "all",
-  "under-100",
+  "everyday-value",
   "creator-desk",
   "home-backup",
   "laptop-power",
