@@ -25,7 +25,6 @@ export interface EditorProductLinkOption {
   slug: string;
   title: string;
   hasAmazon: boolean;
-  hasJumia: boolean;
 }
 
 interface BlogRichTextEditorProps {
@@ -140,8 +139,8 @@ export function BlogRichTextEditor({
     products[0]?.slug ?? ""
   );
   const [selectedBuyTarget, setSelectedBuyTarget] = useState<
-    "jumia" | "amazon" | "review"
-  >("jumia");
+    "amazon" | "review"
+  >("amazon");
 
   const [isUploading, setIsUploading] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
@@ -244,10 +243,7 @@ export function BlogRichTextEditor({
     let href = `/reviews/${encodedSlug}`;
     let ctaText = `Read our ${chosen.title} review`;
 
-    if (selectedBuyTarget === "jumia" && chosen.hasJumia) {
-      href = `/go/${encodedSlug}?store=jumia&src=article`;
-      ctaText = `Buy ${chosen.title} on Jumia Nigeria`;
-    } else if (selectedBuyTarget === "amazon" && chosen.hasAmazon) {
+    if (selectedBuyTarget === "amazon" && chosen.hasAmazon) {
       href = `/go/${encodedSlug}?store=amazon&src=article`;
       ctaText = `Check ${chosen.title} price on Amazon`;
     }
@@ -610,12 +606,11 @@ export function BlogRichTextEditor({
             value={selectedBuyTarget}
             onChange={(e) =>
               setSelectedBuyTarget(
-                e.target.value as "jumia" | "amazon" | "review"
+                e.target.value as "amazon" | "review"
               )
             }
             className="h-9 rounded-lg border border-[#E4E4E7] bg-white px-2.5 font-mono text-xs focus:border-[#18181B] focus:outline-none"
           >
-            <option value="jumia">Buy on Jumia (/go/...)</option>
             <option value="amazon">Check Amazon (/go/...)</option>
             <option value="review">Read Review (/reviews/...)</option>
           </select>
