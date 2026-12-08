@@ -7,7 +7,7 @@ import { Footer } from "@/components/Footer";
 export const metadata: Metadata = {
   title: "Affiliate Disclosure | AmongPicks",
   description:
-    "How AmongPicks funds independent Tech & Power lab testing through Amazon Associates and Jumia Nigeria KOL affiliate partnerships.",
+    "How AmongPicks funds Tech & Power gear recommendations through the Amazon Associates affiliate program.",
   alternates: {
     canonical: "/affiliate-disclosure",
   },
@@ -19,13 +19,11 @@ export default function AffiliateDisclosurePage() {
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#18181B] font-mono text-xs font-bold text-white">
-              AP
-            </span>
-            <span className="font-display text-base font-bold tracking-tight text-[#18181B]">
-              AmongPicks
-            </span>
+          <Link
+            href="/"
+            className="font-display text-lg font-extrabold tracking-tight text-[#18181B] sm:text-xl"
+          >
+            Among<span className="text-[#EA580C]">Picks</span>
           </Link>
 
           <Link
@@ -43,7 +41,7 @@ export default function AffiliateDisclosurePage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#18181B]">
               <FileCheck2 className="h-3.5 w-3.5 text-[#15803D]" />
-              FTC &amp; Partner Compliance
+              FTC &amp; Amazon Associates Compliance
             </span>
             <span className="font-mono text-xs text-[#71717A]">
               Updated December 2026
@@ -55,47 +53,32 @@ export default function AffiliateDisclosurePage() {
           </h1>
 
           <p className="mt-3 text-base leading-relaxed text-[#3F3F46]">
-            AmongPicks is a reader-supported editorial publication dedicated to
-            testing and recommending reliable Tech &amp; Power gear—including
+            AmongPicks is a reader-supported storefront and review guide
+            dedicated to curating reliable Tech &amp; Power gear—including
             power banks, GaN chargers, portable power stations, creator desk
-            equipment, and focus audio—for both international and Nigerian
-            shoppers.
+            equipment, and focus audio—for global shoppers.
           </p>
 
-          {/* Required Program Statements */}
+          {/* Required Program Statement */}
           <section className="mt-7 space-y-4 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-5">
             <h2 className="font-display text-sm font-bold uppercase tracking-wide text-[#18181B]">
-              Official Affiliate Program Disclosures
+              Official Amazon Associates Disclosure
             </h2>
 
-            <div className="space-y-3 text-sm leading-relaxed text-[#3F3F46]">
-              <p>
-                <strong className="font-semibold text-[#18181B]">
-                  Amazon Associates Program:
-                </strong>{" "}
-                AmongPicks is a participant in the Amazon Services LLC
-                Associates Program, an affiliate advertising program designed to
-                provide a means for sites to earn advertising fees by
-                advertising and linking to Amazon.com and affiliated
-                international Amazon storefronts.{" "}
-                <span className="font-medium text-[#18181B]">
-                  As an Amazon Associate, we earn from qualifying purchases.
-                </span>
-              </p>
-
-              <p>
-                <strong className="font-semibold text-[#18181B]">
-                  Jumia Nigeria KOL Program:
-                </strong>{" "}
-                AmongPicks participates in the Jumia Key Opinion Leader (KOL)
-                Affiliate Program. When Nigerian shoppers click our{" "}
-                <span className="font-mono text-xs font-medium text-[#18181B]">
-                  Buy on Jumia
-                </span>{" "}
-                links and complete a qualifying order on Jumia.com.ng, we may
-                earn an affiliate commission at no additional cost to you.
-              </p>
-            </div>
+            <p className="text-sm leading-relaxed text-[#3F3F46]">
+              <strong className="font-semibold text-[#18181B]">
+                Amazon Associates Program:
+              </strong>{" "}
+              AmongPicks is a participant in the Amazon Services LLC
+              Associates Program, an affiliate advertising program designed to
+              provide a means for sites to earn advertising fees by
+              advertising and linking to Amazon.com and affiliated
+              international Amazon storefronts.{" "}
+              <span className="font-medium text-[#18181B]">
+                As an Amazon Associate, AmongPicks earns from qualifying
+                purchases.
+              </span>
+            </p>
           </section>
 
           {/* How Commissions & Links Work */}
@@ -112,52 +95,50 @@ export default function AffiliateDisclosurePage() {
                 </code>{" "}
                 redirect handler with{" "}
                 <code className="rounded border border-[#E4E4E7] bg-[#F4F4F5] px-1.5 py-0.5 font-mono text-xs text-[#18181B]">
-                  rel=&quot;nofollow sponsored noopener&quot;
+                  rel=&quot;nofollow sponsored noopener noreferrer&quot;
                 </code>
-                ) never increases the price you pay on Amazon or Jumia. Any
-                commission comes strictly from the retailer&apos;s marketing
-                budget.
+                ) never increases the price you pay on Amazon. Any affiliate
+                commission comes strictly from Amazon&apos;s partner program.
               </p>
             </div>
 
             <div>
               <h2 className="font-display text-lg font-bold text-[#18181B]">
-                2. Strict Editorial Independence
+                2. Editorial Independence
               </h2>
               <p className="mt-2">
-                Manufacturers and retailers cannot pay to earn an{" "}
+                Manufacturers and sellers cannot pay to earn an{" "}
                 <span className="font-mono text-xs font-semibold text-[#18181B]">
                   Editor&apos;s Choice
                 </span>
                 ,{" "}
                 <span className="font-mono text-xs font-semibold text-[#18181B]">
-                  Best Value Nigeria
+                  Best Value
                 </span>
-                , or any other verdict badge on AmongPicks. Our picks are
-                selected based on sustained wattage delivery, thermal stability,
-                battery chemistry longevity, and verified local availability.
+                , or any other verdict badge on AmongPicks. Products are
+                selected based on real-world specifications, sustained output,
+                thermal performance, and verified buyer feedback.
               </p>
               <ul className="mt-3 space-y-2">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
                   <span>
-                    We explicitly list product trade-offs and cons alongside
-                    every recommendation.
+                    We highlight practical trade-offs and limitations alongside
+                    key strengths.
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
                   <span>
-                    Our AI Gear Concierge only recommends products vetted in our
-                    published catalog—never unverified third-party ads.
+                    Our AI Gear Concierge only recommends items from our
+                    published AmongPicks catalog.
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
                   <span>
-                    We provide side-by-side links for both international and
-                    Nigerian shoppers so you can choose the store that best
-                    serves your location and warranty needs.
+                    Every outbound product button takes you directly to Amazon
+                    to verify current pricing, shipping options, and stock.
                   </span>
                 </li>
               </ul>
@@ -165,25 +146,18 @@ export default function AffiliateDisclosurePage() {
 
             <div>
               <h2 className="font-display text-lg font-bold text-[#18181B]">
-                3. Why We Display Price Tiers Instead of Static Prices
+                3. Live Pricing &amp; Availability on Amazon
               </h2>
               <div className="mt-2 flex items-start gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4">
                 <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#EA580C]" />
                 <p className="text-xs leading-relaxed text-[#52525B]">
-                  Retail prices, shipping fees, and currency exchange rates
-                  change frequently on both Amazon and Jumia. In accordance with
-                  Amazon Associates Operating Agreement policies, AmongPicks does
-                  not display static hardcoded dollar or Naira prices. Instead,
-                  we display relative{" "}
-                  <strong className="text-[#18181B]">
-                    Price Tiers ($ / $$ / $$$ and ₦ / ₦₦ / ₦₦₦)
-                  </strong>{" "}
-                  alongside a verification timestamp, and encourage you to tap{" "}
-                  <strong className="text-[#18181B]">
-                    Check Price on Amazon
-                  </strong>{" "}
-                  or <strong className="text-[#18181B]">Buy on Jumia</strong>{" "}
-                  for real-time checkout pricing and seller stock.
+                  Product prices, promotions, and availability on Amazon are
+                  subject to change at any time without notice. In accordance
+                  with Amazon Associates program guidelines, AmongPicks does not
+                  display hardcoded static prices or price tiers—tap{" "}
+                  <strong className="text-[#18181B]">Buy on Amazon</strong> on
+                  any card or review page to see real-time pricing and checkout
+                  details directly on Amazon.
                 </p>
               </div>
             </div>
@@ -191,7 +165,7 @@ export default function AffiliateDisclosurePage() {
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E4E4E7] pt-6 text-xs text-[#52525B]">
             <span>
-              Questions about our testing or partnerships? Review our{" "}
+              Questions about how your data is handled? Review our{" "}
               <Link
                 href="/privacy-policy"
                 className="font-medium text-[#18181B] underline underline-offset-4 hover:text-[#EA580C]"
