@@ -1,4 +1,6 @@
+
 // File: src/lib/seo/jsonld.ts
+
 import type { BlogPost } from "@/lib/blog";
 import type { Product } from "@/types/product";
 
@@ -10,17 +12,17 @@ export interface BreadcrumbEntry {
 const CATEGORY_NAMES: Record<string, string> = {
   "power-banks": "Power Banks",
   "gan-chargers": "GaN Chargers",
-  "power-stations": "Power Stations",
-  "creator-desk": "Creator Desk Gear",
-  "audio-wearables": "Audio & Wearables",
+  "power-stations": "Portable Power Stations",
+  "creator-desk": "Creator Desk & Studio Equipment",
+  "audio-wearables": "Audio & Wearable Technology",
 };
 
 const BLOG_CATEGORY_NAMES: Record<string, string> = {
-  "buying-guides": "Buying Guides",
-  "power-resilience": "Power Resilience",
-  "creator-setups": "Creator Setups",
-  comparisons: "Comparisons",
-  "lab-notes": "Lab Notes",
+  "buying-guides": "Technology Buying Guides",
+  "power-resilience": "Power Solutions & Energy Resilience",
+  "creator-setups": "Creator Desk & Workspace Setups",
+  comparisons: "Product Comparisons",
+  "lab-notes": "Technology Research & Lab Notes",
 };
 
 export function getSiteUrl(): string {
@@ -41,14 +43,15 @@ export function toAbsoluteUrl(pathOrUrl: string): string {
   if (/^https?:\/\//i.test(pathOrUrl)) {
     return pathOrUrl;
   }
+
   const base = getSiteUrl();
   const cleanPath = pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`;
+
   return `${base}${cleanPath}`;
 }
 
 /**
- * Safely serializes JSON-LD for `<script type="application/ld+json">`
- * by escaping `<` characters so CMS text can never break out of the script tag.
+ * Safely serializes JSON-LD for script tags.
  */
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
@@ -75,10 +78,14 @@ function formatBlogCategoryLabel(slug: string): string {
 }
 
 /**
- * Root Organization + WebSite JSON-LD (used in `src/app/layout.tsx`).
+ * Root Organization + WebSite JSON-LD.
+ * Global technology and creator gear discovery platform.
  */
 export function buildSiteGraphJsonLd() {
   const siteUrl = getSiteUrl();
+
+  const brandDescription =
+    "AmongPicks is an independent technology and creator gear discovery platform featuring researched product reviews, comparisons, buying guides, and practical recommendations across consumer technology, power solutions, creator desk setups, and productivity equipment.";
 
   return {
     "@context": "https://schema.org",
@@ -88,14 +95,16 @@ export function buildSiteGraphJsonLd() {
         "@id": `${siteUrl}/#organization`,
         name: "AmongPicks",
         url: siteUrl,
-        description:
-          "Independent lab-vetted reviews and buying guides for Tech & Power gear—serving Global (Amazon) and Nigerian (Jumia) shoppers.",
+        description: brandDescription,
       },
       {
         "@type": "WebSite",
         "@id": `${siteUrl}/#website`,
         url: siteUrl,
         name: "AmongPicks",
+        description:
+          "Discover, research, and compare technology, power equipment, creator desk gear, and productivity products through independent reviews and practical buying guides.",
+        inLanguage: "en",
         publisher: {
           "@id": `${siteUrl}/#organization`,
         },
@@ -113,7 +122,7 @@ export function buildSiteGraphJsonLd() {
 }
 
 /**
- * BreadcrumbList JSON-LD for review, category, comparison, and blog pages.
+ * BreadcrumbList JSON-LD.
  */
 export function buildBreadcrumbJsonLd(items: BreadcrumbEntry[]) {
   return {
@@ -129,7 +138,7 @@ export function buildBreadcrumbJsonLd(items: BreadcrumbEntry[]) {
 }
 
 /**
- * Product + Editorial Review + optional VideoObject JSON-LD for `/reviews/[slug]`.
+ * Product + Editorial Review + optional VideoObject JSON-LD.
  */
 export function buildProductReviewJsonLd(
   product: Product,
@@ -140,6 +149,7 @@ export function buildProductReviewJsonLd(
 ) {
   const siteUrl = getSiteUrl();
   const reviewUrl = `${siteUrl}/reviews/${encodeURIComponent(product.slug)}`;
+
   const allImages =
     options?.images && options.images.length > 0
       ? options.images
@@ -153,8 +163,7 @@ export function buildProductReviewJsonLd(
     name: product.title,
     image: allImages,
     description: product.editorialSummary,
-    sku: product.jumiaSku ?? product.slug,
-    mpn: product.amazonAsin ?? product.slug,
+    sku: product.slug,
     brand: {
       "@type": "Brand",
       name: product.brand,
@@ -227,7 +236,7 @@ export function buildProductReviewJsonLd(
 }
 
 /**
- * ItemList JSON-LD for `/best/[category]` buying guides.
+ * ItemList JSON-LD for buying guides.
  */
 export function buildCategoryListJsonLd(
   categoryName: string,
@@ -240,7 +249,7 @@ export function buildCategoryListJsonLd(
   return {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: `Best ${categoryName} Tested by AmongPicks`,
+    name: `Best ${categoryName} - AmongPicks Buying Guide`,
     description,
     url: `${siteUrl}/best/${encodeURIComponent(categorySlug)}`,
     numberOfItems: products.length,
@@ -254,7 +263,7 @@ export function buildCategoryListJsonLd(
 }
 
 /**
- * Comparison ItemList JSON-LD for `/compare/[slug]`.
+ * Comparison ItemList JSON-LD.
  */
 export function buildComparisonListJsonLd(left: Product, right: Product) {
   const siteUrl = getSiteUrl();
@@ -262,7 +271,7 @@ export function buildComparisonListJsonLd(left: Product, right: Product) {
   return {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: `${left.title} vs ${right.title} Comparison`,
+    name: `${left.title} vs ${right.title} - Product Comparison`,
     url: `${siteUrl}/compare/${encodeURIComponent(
       left.slug
     )}-vs-${encodeURIComponent(right.slug)}`,
@@ -285,7 +294,7 @@ export function buildComparisonListJsonLd(left: Product, right: Product) {
 }
 
 /**
- * Blog Index JSON-LD for `/blog`.
+ * Blog Index JSON-LD.
  */
 export function buildBlogIndexJsonLd(posts: BlogPost[]) {
   const siteUrl = getSiteUrl();
@@ -296,9 +305,10 @@ export function buildBlogIndexJsonLd(posts: BlogPost[]) {
     "@type": "Blog",
     "@id": `${blogUrl}#blog`,
     url: blogUrl,
-    name: "AmongPicks Lab Journal & Buying Guides",
+    name: "AmongPicks Technology & Creator Gear Journal",
     description:
-      "Field-tested Tech & Power guides, blackout resilience blueprints, and creator desk insights for Global and Nigerian shoppers.",
+      "Research-driven technology insights, product reviews, buying guides, power solutions, creator desk setups, and practical equipment recommendations.",
+    inLanguage: "en",
     publisher: {
       "@type": "Organization",
       name: "AmongPicks",
@@ -321,14 +331,16 @@ export function buildBlogIndexJsonLd(posts: BlogPost[]) {
 }
 
 /**
- * Single BlogPosting + optional VideoObject JSON-LD for `/blog/[slug]`.
+ * Single BlogPosting + optional VideoObject JSON-LD.
  */
 export function buildBlogPostingJsonLd(post: BlogPost) {
   const siteUrl = getSiteUrl();
   const postUrl = `${siteUrl}/blog/${encodeURIComponent(post.slug)}`;
+
   const images = [post.coverImageUrl, ...post.galleryUrls].filter(
     (u): u is string => Boolean(u)
   );
+
   const plainWordCount = post.contentHtml
     .replace(/<[^>]+>/g, " ")
     .trim()
@@ -353,6 +365,7 @@ export function buildBlogPostingJsonLd(post: BlogPost) {
     datePublished: post.publishedAt,
     dateModified: post.updatedAt,
     image: images.length > 0 ? images : undefined,
+    inLanguage: "en",
     author: {
       "@type": "Organization",
       name: post.authorName,
