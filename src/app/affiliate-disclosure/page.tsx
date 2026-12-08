@@ -1,187 +1,63 @@
 // File: src/app/affiliate-disclosure/page.tsx
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, FileCheck2, ShieldAlert } from "lucide-react";
 import { Footer } from "@/components/Footer";
+import { AMAZON_ASSOCIATE_STATEMENT } from "@/components/AffiliateDisclosure";
 
 export const metadata: Metadata = {
-  title: "Affiliate Disclosure | AmongPicks",
+  title: "Affiliate Disclosure",
   description:
-    "How AmongPicks funds Tech & Power gear recommendations through the Amazon Associates affiliate program.",
-  alternates: {
-    canonical: "/affiliate-disclosure",
-  },
+    "How AmongPicks earns money through the Amazon Associates Program.",
+  alternates: { canonical: "/affiliate-disclosure" },
 };
 
 export default function AffiliateDisclosurePage() {
   return (
     <div className="flex min-h-screen flex-col bg-[#FAFAFA] text-[#18181B]">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <header className="border-b border-[#E4E4E7] bg-white">
+        <div className="mx-auto flex h-16 max-w-3xl items-center px-4 sm:px-6">
           <Link
             href="/"
-            className="font-display text-lg font-extrabold tracking-tight text-[#18181B] sm:text-xl"
+            className="font-display text-lg font-extrabold tracking-tight text-[#18181B]"
           >
             Among<span className="text-[#EA580C]">Picks</span>
-          </Link>
-
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:bg-[#F4F4F5]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Storefront</span>
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-        <article className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-10">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#F4F4F5] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#18181B]">
-              <FileCheck2 className="h-3.5 w-3.5 text-[#15803D]" />
-              FTC &amp; Amazon Associates Compliance
-            </span>
-            <span className="font-mono text-xs text-[#71717A]">
-              Updated December 2026
-            </span>
-          </div>
-
-          <h1 className="mt-4 font-display text-2xl font-bold tracking-tight text-[#18181B] sm:text-3xl">
-            Affiliate &amp; Editorial Disclosure
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
+        <div className="rounded-2xl border border-[#E4E4E7] bg-white p-6 sm:p-8">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+            Affiliate Disclosure
           </h1>
 
-          <p className="mt-3 text-base leading-relaxed text-[#3F3F46]">
-            AmongPicks is a reader-supported storefront and review guide
-            dedicated to curating reliable Tech &amp; Power gear—including
-            power banks, GaN chargers, portable power stations, creator desk
-            equipment, and focus audio—for global shoppers.
-          </p>
-
-          {/* Required Program Statement */}
-          <section className="mt-7 space-y-4 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-5">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wide text-[#18181B]">
-              Official Amazon Associates Disclosure
-            </h2>
-
-            <p className="text-sm leading-relaxed text-[#3F3F46]">
-              <strong className="font-semibold text-[#18181B]">
-                Amazon Associates Program:
-              </strong>{" "}
-              AmongPicks is a participant in the Amazon Services LLC
-              Associates Program, an affiliate advertising program designed to
-              provide a means for sites to earn advertising fees by
-              advertising and linking to Amazon.com and affiliated
-              international Amazon storefronts.{" "}
-              <span className="font-medium text-[#18181B]">
-                As an Amazon Associate, AmongPicks earns from qualifying
-                purchases.
-              </span>
+          <div className="mt-5 space-y-4 text-[15px] leading-relaxed text-[#27272A]">
+            <p className="font-semibold">{AMAZON_ASSOCIATE_STATEMENT}</p>
+            <p>
+              AmongPicks takes part in the Amazon Services LLC Associates
+              Program, an affiliate advertising program designed to let sites
+              earn advertising fees by advertising and linking to Amazon.
             </p>
-          </section>
-
-          {/* How Commissions & Links Work */}
-          <section className="mt-8 space-y-6 text-sm leading-relaxed text-[#3F3F46]">
-            <div>
-              <h2 className="font-display text-lg font-bold text-[#18181B]">
-                1. Zero Extra Cost to You
-              </h2>
-              <p className="mt-2">
-                Clicking an outbound link on AmongPicks (routed through our
-                internal{" "}
-                <code className="rounded border border-[#E4E4E7] bg-[#F4F4F5] px-1.5 py-0.5 font-mono text-xs text-[#18181B]">
-                  /go/[slug]
-                </code>{" "}
-                redirect handler with{" "}
-                <code className="rounded border border-[#E4E4E7] bg-[#F4F4F5] px-1.5 py-0.5 font-mono text-xs text-[#18181B]">
-                  rel=&quot;nofollow sponsored noopener noreferrer&quot;
-                </code>
-                ) never increases the price you pay on Amazon. Any affiliate
-                commission comes strictly from Amazon&apos;s partner program.
-              </p>
-            </div>
-
-            <div>
-              <h2 className="font-display text-lg font-bold text-[#18181B]">
-                2. Editorial Independence
-              </h2>
-              <p className="mt-2">
-                Manufacturers and sellers cannot pay to earn an{" "}
-                <span className="font-mono text-xs font-semibold text-[#18181B]">
-                  Editor&apos;s Choice
-                </span>
-                ,{" "}
-                <span className="font-mono text-xs font-semibold text-[#18181B]">
-                  Best Value
-                </span>
-                , or any other verdict badge on AmongPicks. Products are
-                selected based on real-world specifications, sustained output,
-                thermal performance, and verified buyer feedback.
-              </p>
-              <ul className="mt-3 space-y-2">
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
-                  <span>
-                    We highlight practical trade-offs and limitations alongside
-                    key strengths.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
-                  <span>
-                    Our AI Gear Concierge only recommends items from our
-                    published AmongPicks catalog.
-                  </span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
-                  <span>
-                    Every outbound product button takes you directly to Amazon
-                    to verify current pricing, shipping options, and stock.
-                  </span>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <h2 className="font-display text-lg font-bold text-[#18181B]">
-                3. Live Pricing &amp; Availability on Amazon
-              </h2>
-              <div className="mt-2 flex items-start gap-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4">
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#EA580C]" />
-                <p className="text-xs leading-relaxed text-[#52525B]">
-                  Product prices, promotions, and availability on Amazon are
-                  subject to change at any time without notice. In accordance
-                  with Amazon Associates program guidelines, AmongPicks does not
-                  display hardcoded static prices or price tiers—tap{" "}
-                  <strong className="text-[#18181B]">Buy on Amazon</strong> on
-                  any card or review page to see real-time pricing and checkout
-                  details directly on Amazon.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E4E4E7] pt-6 text-xs text-[#52525B]">
-            <span>
-              Questions about how your data is handled? Review our{" "}
-              <Link
-                href="/privacy-policy"
-                className="font-medium text-[#18181B] underline underline-offset-4 hover:text-[#EA580C]"
-              >
-                Privacy Policy
-              </Link>
-              .
-            </span>
-            <Link
-              href="/"
-              className="btn-international px-4 py-2 text-xs font-semibold"
-            >
-              Browse Verified Picks
-            </Link>
+            <p>
+              When you click a link to Amazon on this site and make a
+              qualifying purchase, we may earn a commission. This comes at no
+              extra cost to you.
+            </p>
+            <p>
+              Our opinions are our own. Commissions do not change the price you
+              pay on Amazon.
+            </p>
+            <p>
+              Product prices and availability are shown on Amazon, not on
+              AmongPicks, and can change at any time. Always check the price on
+              Amazon before you buy.
+            </p>
+            <p>
+              Questions about this disclosure? Reach us through the contact
+              details on this site.
+            </p>
           </div>
-        </article>
+        </div>
       </main>
 
       <Footer />
