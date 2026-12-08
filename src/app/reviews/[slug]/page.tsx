@@ -1,4 +1,4 @@
-// File: src/app/reviews/[slug]/page.tsx
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -70,9 +70,11 @@ function formatCategoryName(slug: string): string {
 
 function formatVerifiedDate(isoDate: string): string {
   const parsed = new Date(isoDate);
+
   if (Number.isNaN(parsed.getTime())) {
-    return "Recently verified";
+    return "Recently checked";
   }
+
   return parsed.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -81,8 +83,12 @@ function formatVerifiedDate(isoDate: string): string {
   });
 }
 
-function formatReviewBodyHtml(raw: string | null, fallbackSummary: string): string {
+function formatReviewBodyHtml(
+  raw: string | null,
+  fallbackSummary: string
+): string {
   const source = (raw ?? "").trim() || fallbackSummary.trim();
+
   const normalized = /<[a-z][\s\S]*>/i.test(source)
     ? source
     : source
@@ -100,7 +106,14 @@ async function fetchReviewExtras(slug: string): Promise<{
 }> {
   try {
     const supabase = createSupabasePublicClient();
-    if (!supabase) return { reviewBody: null, galleryUrls: [], videoUrl: null };
+
+    if (!supabase) {
+      return {
+        reviewBody: null,
+        galleryUrls: [],
+        videoUrl: null,
+      };
+    }
 
     const { data, error } = await supabase
       .from("products")
@@ -110,7 +123,11 @@ async function fetchReviewExtras(slug: string): Promise<{
       .maybeSingle();
 
     if (error || !data) {
-      return { reviewBody: null, galleryUrls: [], videoUrl: null };
+      return {
+        reviewBody: null,
+        galleryUrls: [],
+        videoUrl: null,
+      };
     }
 
     const row = data as {
@@ -120,21 +137,30 @@ async function fetchReviewExtras(slug: string): Promise<{
     };
 
     const reviewBody =
-      typeof row.review_body === "string" && row.review_body.trim().length > 0
+      typeof row.review_body === "string" &&
+      row.review_body.trim().length > 0
         ? row.review_body.trim()
         : null;
 
     const galleryUrls = Array.isArray(row.gallery_urls)
       ? row.gallery_urls
           .map((item) => sanitizePublicHttpUrl(item))
-          .filter((u): u is string => Boolean(u))
+          .filter((url): url is string => Boolean(url))
       : [];
 
     const videoUrl = sanitizeOptionalVideoUrl(row.video_url);
 
-    return { reviewBody, galleryUrls, videoUrl };
+    return {
+      reviewBody,
+      galleryUrls,
+      videoUrl,
+    };
   } catch {
-    return { reviewBody: null, galleryUrls: [], videoUrl: null };
+    return {
+      reviewBody: null,
+      galleryUrls: [],
+      videoUrl: null,
+    };
   }
 }
 
@@ -146,15 +172,15 @@ export async function generateMetadata({
 
   if (!product) {
     return {
-      title: "Review Not Found | AmongPicks",
+      title: "Product Not Found | AmongPicks",
     };
   }
 
   const categoryName = formatCategoryName(product.categorySlug);
-  const title = `${product.title} Review (${product.rating.toFixed(
-    1
-  )}★) | AmongPicks`;
-  const description = `${product.editorialSummary} In-depth lab testing, verified specs, pros & cons in ${categoryName}.`;
+
+  const title = `${product.title}: Product Overview & Buying Guide | AmongPicks`;
+
+  const description = `${product.editorialSummary} Explore key specifications, researched insights, advantages and trade-offs in our ${categoryName} buying guide.`;
 
   return {
     title,
@@ -166,20 +192,25 @@ export async function generateMetadata({
       title,
       description,
       type: "article",
-      images: product.imageUrl ? [{ url: product.imageUrl }] : undefined,
+      images: product.imageUrl
+        ? [{ url: product.imageUrl }]
+        : undefined,
     },
   };
 }
 
-export default async function ProductReviewPage({ params }: ReviewPageProps) {
+export default async function ProductReviewPage({
+  params,
+}: ReviewPageProps) {
   const { slug } = await params;
 
-  const [product, allProducts, extras, communityReviews] = await Promise.all([
-    getProductBySlug(slug),
-    getPublishedProducts(),
-    fetchReviewExtras(slug),
-    getApprovedProductReviews(slug),
-  ]);
+  const [product, allProducts, extras, communityReviews] =
+    await Promise.all([
+      getProductBySlug(slug),
+      getPublishedProducts(),
+      fetchReviewExtras(slug),
+      getApprovedProductReviews(slug),
+    ]);
 
   if (!product) {
     notFound();
@@ -188,8 +219,8 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
   const allImages = Array.from(
     new Set(
       [product.imageUrl, ...extras.galleryUrls]
-        .map((u) => sanitizePublicHttpUrl(u))
-        .filter((u): u is string => Boolean(u))
+        .map((url) => sanitizePublicHttpUrl(url))
+        .filter((url): url is string => Boolean(url))
     )
   );
 
@@ -199,23 +230,31 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
   );
 
   const categoryName = formatCategoryName(product.categorySlug);
+
   const sanitizedReviewHtml = formatReviewBodyHtml(
     extras.reviewBody,
     product.editorialSummary
   );
 
-  // "You May Also Like" Curated Recommendations
+  // Related products are selected from the published catalogue.
   const recommendedProducts = allProducts
     .filter((item) => item.slug !== product.slug)
     .sort((a, b) => {
       const aSameCat = a.categorySlug === product.categorySlug ? 1 : 0;
       const bSameCat = b.categorySlug === product.categorySlug ? 1 : 0;
-      if (aSameCat !== bSameCat) return bSameCat - aSameCat;
+
+      if (aSameCat !== bSameCat) {
+        return bSameCat - aSameCat;
+      }
+
       return b.rating - a.rating;
     })
     .slice(0, 3);
 
-  const amazonHref = `/go/${encodeURIComponent(product.slug)}?src=article`;
+  // Use the existing tracked Amazon redirect route.
+  const amazonHref = `/go/${encodeURIComponent(
+    product.slug
+  )}?store=amazon&src=article`;
 
   const productJsonLd = buildProductReviewJsonLd(product, {
     images: allImages,
@@ -224,20 +263,31 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
 
   const breadcrumbJsonLd = buildBreadcrumbJsonLd([
     { name: "Home", path: "/" },
-    { name: categoryName, path: `/best/${product.categorySlug}` },
-    { name: product.title, path: `/reviews/${product.slug}` },
+    {
+      name: categoryName,
+      path: `/best/${product.categorySlug}`,
+    },
+    {
+      name: product.title,
+      path: `/reviews/${product.slug}`,
+    },
   ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
-      {/* XSS-Safe Structured Data */}
+      {/* Structured Data */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(productJsonLd),
+        }}
       />
+
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(breadcrumbJsonLd),
+        }}
       />
 
       {/* Header */}
@@ -250,7 +300,9 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             >
               Among<span className="text-accent">Picks</span>
             </Link>
+
             <span className="hidden h-4 w-px bg-hairline sm:inline-block" />
+
             <Link
               href={`/best/${product.categorySlug}`}
               className="hidden text-xs font-medium text-ink-muted transition-colors hover:text-ink sm:inline-block"
@@ -264,18 +316,21 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-white px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-surface-subtle"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>All Picks</span>
+            <span>All Products</span>
           </Link>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        {/* Amazon Associates Link-Level Mandatory Disclosure */}
+        {/* Amazon Associates Disclosure */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-white px-4 py-2.5 text-xs text-ink-muted">
           <p>
-            <span className="font-semibold text-ink">Reader-Supported:</span>{" "}
+            <span className="font-semibold text-ink">
+              Reader-Supported:
+            </span>{" "}
             {SITE_CONFIG.amazonDisclosureShort} (paid link)
           </p>
+
           <Link
             href="/affiliate-disclosure"
             className="font-mono text-[11px] font-medium text-ink underline underline-offset-4 hover:text-accent"
@@ -292,18 +347,24 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
           <Link href="/" className="hover:text-ink">
             Home
           </Link>
+
           <span>/</span>
+
           <Link
             href={`/best/${product.categorySlug}`}
             className="hover:text-ink"
           >
             {categoryName}
           </Link>
+
           <span>/</span>
-          <span className="truncate text-ink">{product.title}</span>
+
+          <span className="truncate text-ink">
+            {product.title}
+          </span>
         </nav>
 
-        {/* Above-the-Fold Hero Buy Box */}
+        {/* Product Overview and Purchase Section */}
         <section
           id="hero-buy-box"
           className="grid grid-cols-1 gap-8 rounded-2xl border border-hairline bg-white p-5 sm:p-8 lg:grid-cols-12"
@@ -318,7 +379,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             />
           </div>
 
-          {/* Verdict, Rating & Amazon CTA */}
+          {/* Product Information */}
           <div className="flex flex-col justify-between lg:col-span-7">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -329,7 +390,11 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                       {product.verdictBadge}
                     </span>
                   )}
-                  <span className="spec-badge">{product.brand}</span>
+
+                  <span className="spec-badge">
+                    {product.brand}
+                  </span>
+
                   <Link
                     href={`/best/${product.categorySlug}`}
                     className="spec-badge hover:border-ink"
@@ -339,7 +404,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 </div>
 
                 <ShareButton
-                  title={`${product.title} Review — AmongPicks`}
+                  title={`${product.title} — AmongPicks`}
                   summary={product.editorialSummary}
                   path={`/reviews/${product.slug}`}
                 />
@@ -349,11 +414,15 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 {product.title}
               </h1>
 
-              {/* Verified Score & Freshness Timestamp */}
+              {/* Product Rating and Information Freshness */}
               <div className="mt-3 flex flex-wrap items-center gap-4 border-b border-hairline pb-4">
                 <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-ink">
                   <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                  <span>{product.rating.toFixed(1)} / 5.0</span>
+
+                  <span>
+                    {product.rating.toFixed(1)} / 5.0
+                  </span>
+
                   <span className="font-normal text-ink-subtle">
                     ({product.reviewCount.toLocaleString()} reviews)
                   </span>
@@ -361,8 +430,9 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
 
                 <div className="flex items-center gap-1.5 font-mono text-xs text-verified">
                   <ShieldCheck className="h-4 w-4" />
+
                   <span>
-                    Specs &amp; links verified{" "}
+                    Specifications &amp; links checked{" "}
                     {formatVerifiedDate(product.verifiedAt)}
                   </span>
                 </div>
@@ -373,42 +443,61 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
               </p>
             </div>
 
-            {/* Direct Amazon CTA Zone */}
+            {/* Amazon Purchase Action */}
             <div className="mt-6 space-y-2">
-              <a
-                href={amazonHref}
-                target="_blank"
-                rel="nofollow sponsored noopener noreferrer"
-                aria-label={`Buy ${product.title} on Amazon`}
-                className="btn-international flex w-full items-center justify-center gap-2 py-3.5 text-sm font-bold uppercase tracking-wider"
-              >
-                <span>Check Price on Amazon</span>
-                <ArrowUpRight className="h-4 w-4 shrink-0" />
-              </a>
+              {product.hasAmazon ? (
+                <>
+                  <a
+                    href={amazonHref}
+                    target="_blank"
+                    rel="nofollow sponsored noopener noreferrer"
+                    aria-label={`Check ${product.title} on Amazon`}
+                    className="btn-international flex w-full items-center justify-center gap-2 py-3.5 text-sm font-bold uppercase tracking-wider"
+                  >
+                    <span>Check Price on Amazon</span>
+                    <ArrowUpRight className="h-4 w-4 shrink-0" />
+                  </a>
 
-              <p className="text-center font-mono text-[11px] text-ink-subtle">
-                (paid link) · Live pricing, Prime shipping &amp; stock verified on Amazon.com
-              </p>
+                  <p className="text-center font-mono text-[11px] text-ink-subtle">
+                    (paid link) · Pricing, availability and delivery
+                    options may vary by marketplace and location.
+                  </p>
+                </>
+              ) : (
+                <div className="rounded-lg border border-hairline bg-canvas px-4 py-3 text-center">
+                  <p className="text-sm font-semibold text-ink-muted">
+                    Amazon listing currently unavailable
+                  </p>
+                  <p className="mt-1 text-xs text-ink-subtle">
+                    Explore the product details below for more information.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </section>
 
-        {/* Detailed Lab Testing Notes + Pros/Cons */}
+        {/* Research Notes and Product Specifications */}
         <section className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
-          {/* Left: Bench Notes & Specs */}
+          {/* Left: Research Notes & Specs */}
           <div className="space-y-8 lg:col-span-7">
             <article className="rounded-2xl border border-hairline bg-white p-6 sm:p-7">
               <h2 className="font-display text-lg font-bold text-ink">
-                AmongPicks Field Notes &amp; Lab Verdict
+                AmongPicks Research Notes &amp; Buying Insights
               </h2>
+
               <div
                 className="mt-4 max-w-none text-sm leading-relaxed text-ink-muted [&_a]:font-medium [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-accent [&_blockquote]:bg-canvas [&_blockquote]:px-4 [&_blockquote]:py-2.5 [&_blockquote]:text-ink-muted [&_h2]:mt-6 [&_h2]:mb-2 [&_h2]:font-display [&_h2]:text-lg [&_h2]:font-bold [&_h2]:text-ink [&_h3]:mt-5 [&_h3]:mb-1.5 [&_h3]:font-display [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-ink [&_iframe]:my-4 [&_iframe]:aspect-video [&_iframe]:w-full [&_iframe]:rounded-xl [&_iframe]:border [&_iframe]:border-hairline [&_img]:my-4 [&_img]:max-h-96 [&_img]:rounded-xl [&_img]:border [&_img]:border-hairline [&_img]:bg-white [&_img]:object-contain [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_p]:my-3 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_video]:my-4 [&_video]:max-h-96 [&_video]:w-full [&_video]:rounded-xl [&_video]:border [&_video]:border-hairline [&_video]:bg-black"
-                dangerouslySetInnerHTML={{ __html: sanitizedReviewHtml }}
+                dangerouslySetInnerHTML={{
+                  __html: sanitizedReviewHtml,
+                }}
               />
+
               <p className="mt-5 border-t border-hairline pt-4 text-xs leading-relaxed text-ink-subtle">
-                Our lab benchmarks focus on thermal management under peak
-                wattage draw, cross-device USB-C Power Delivery handshake
-                stability, and verified long-term cell longevity.
+                Our product research considers published specifications,
+                product features, compatibility, practical use cases and
+                relevant trade-offs to help readers make informed buying
+                decisions.
               </p>
 
               {product.personas.length > 0 && (
@@ -416,6 +505,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                   <span className="font-mono text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
                     Ideal Workflows
                   </span>
+
                   <div className="mt-2 flex flex-wrap gap-2">
                     {product.personas.map((persona) => (
                       <span
@@ -430,11 +520,12 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
               )}
             </article>
 
-            {/* Structured Technical Specifications */}
+            {/* Technical Specifications */}
             <div className="rounded-2xl border border-hairline bg-white p-6 sm:p-7">
               <h2 className="font-display text-lg font-bold text-ink">
-                Verified Technical Specifications
+                Technical Specifications
               </h2>
+
               <dl className="mt-4 divide-y divide-hairline border-t border-hairline">
                 {specEntries.map(([key, value]) => (
                   <div
@@ -442,8 +533,12 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                     className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-3 sm:gap-4"
                   >
                     <dt className="font-mono text-xs tracking-wide text-ink-subtle uppercase">
-                      {key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim()}
+                      {key
+                        .replace(/([A-Z])/g, " $1")
+                        .replace(/_/g, " ")
+                        .trim()}
                     </dt>
+
                     <dd className="font-mono text-xs font-medium text-ink sm:col-span-2">
                       {value}
                     </dd>
@@ -453,12 +548,13 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
             </div>
           </div>
 
-          {/* Right: Pros & Trade-Offs */}
+          {/* Right: Advantages & Trade-offs */}
           <aside className="space-y-6 lg:col-span-5">
             <div className="rounded-2xl border border-hairline bg-white p-6">
               <h2 className="font-display text-base font-bold text-ink">
-                Why We Recommend It
+                What Stands Out
               </h2>
+
               <ul className="mt-3.5 space-y-2.5">
                 {product.pros.map((pro, idx) => (
                   <li
@@ -466,6 +562,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                     className="flex items-start gap-2.5 text-sm text-ink-muted"
                   >
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-verified" />
+
                     <span className="leading-snug">{pro}</span>
                   </li>
                 ))}
@@ -476,6 +573,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                   <h3 className="font-display text-sm font-bold text-ink">
                     Trade-offs to Consider
                   </h3>
+
                   <ul className="mt-3 space-y-2.5">
                     {product.cons.map((con, idx) => (
                       <li
@@ -483,6 +581,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                         className="flex items-start gap-2.5 text-sm text-ink-subtle"
                       >
                         <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-ink-subtle" />
+
                         <span className="leading-snug">{con}</span>
                       </li>
                     ))}
@@ -493,7 +592,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
           </aside>
         </section>
 
-        {/* Community Ratings & Reviews Section */}
+        {/* Community Ratings & Reviews */}
         <div className="mt-10">
           <ProductReviewsSection
             productSlug={product.slug}
@@ -502,7 +601,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
           />
         </div>
 
-        {/* "You may also like" Image-Rich Recommendations */}
+        {/* Related Product Recommendations */}
         {recommendedProducts.length > 0 && (
           <section
             aria-label="You may also like"
@@ -513,6 +612,7 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                 <span className="font-mono text-[11px] font-semibold tracking-wider text-accent uppercase">
                   Keep Exploring
                 </span>
+
                 <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-ink">
                   You may also like
                 </h2>
@@ -538,8 +638,10 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
                       <span className="font-mono text-[10px] font-semibold tracking-wide text-ink-subtle uppercase">
                         {rec.brand}
                       </span>
+
                       <div className="flex items-center gap-1 font-mono text-xs text-ink-muted">
                         <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+
                         <span className="font-bold text-ink">
                           {rec.rating.toFixed(1)}
                         </span>
@@ -589,8 +691,13 @@ export default async function ProductReviewPage({ params }: ReviewPageProps) {
         )}
       </main>
 
-      {/* Scroll-Triggered Sticky Bottom Amazon Bar */}
-      <StickyAmazonBar product={product} triggerElementId="hero-buy-box" />
+      {/* Show Sticky Amazon CTA Only When a Listing Exists */}
+      {product.hasAmazon && (
+        <StickyAmazonBar
+          product={product}
+          triggerElementId="hero-buy-box"
+        />
+      )}
 
       <Footer />
     </div>
