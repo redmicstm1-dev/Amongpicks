@@ -3,13 +3,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, PackageSearch, Sparkles } from "lucide-react";
+import { ArrowRight, Heart, PackageSearch, Sparkles } from "lucide-react";
 import {
   BadgeFilter,
   PersonaTag,
-  PriceTierFilter,
   Product,
-  RegionCode,
   SortOption,
 } from "@/types/product";
 import { Navbar } from "./Navbar";
@@ -17,7 +15,6 @@ import { EditorialHero } from "./EditorialHero";
 import { SmartFilterBar } from "./SmartFilterBar";
 import { ProductCard } from "./ProductCard";
 import { ComparisonDrawer } from "./ComparisonDrawer";
-import { MobileBottomBar } from "./MobileBottomBar";
 import { Footer } from "./Footer";
 import { AiConciergeDrawer } from "./AiConciergeDrawer";
 
@@ -25,17 +22,18 @@ export interface InitialStorefrontFilters {
   query?: string;
   category?: string;
   persona?: PersonaTag;
-  priceTier?: PriceTierFilter;
   minRating45?: boolean;
   badge?: BadgeFilter;
   sortBy?: SortOption;
+  favoritesOnly?: boolean;
 }
 
 interface StorefrontClientProps {
   initialProducts: Product[];
-  initialRegion: RegionCode;
   initialFilters?: InitialStorefrontFilters;
 }
+
+const FAVORITES_STORAGE_KEY = "amongpicks_favorites_v1";
 
 const CATEGORY_TITLES: Record<string, string> = {
   "power-banks": "Power Banks",
@@ -45,22 +43,11 @@ const CATEGORY_TITLES: Record<string, string> = {
   "audio-wearables": "Audio & Wearables",
 };
 
-function getEffectivePriceTier(
-  product: Product,
-  region: RegionCode
-): string | undefined {
-  const ngTier = product.hasJumia ? product.jumiaPriceTier : undefined;
-  const globalTier = product.hasAmazon ? product.amazonPriceTier : undefined;
-  return region === "NG" ? ngTier ?? globalTier : globalTier ?? ngTier;
-}
-
 export function StorefrontClient({
   initialProducts,
-  initialRegion,
   initialFilters,
 }: StorefrontClientProps) {
-  // Region & Multi-Faceted Filter States (Hydrated from SSR URL params when present)
-  const [activeRegion, setActiveRegion] = useState<RegionCode>(initialRegion);
+  // Multi-Faceted Global Filter States (Hydrated from SSR URL params when present)
   const [activeCategory, setActiveCategory] = useState<string>(
     initialFilters?.category || "all"
   );
@@ -69,9 +56,6 @@ export function StorefrontClient({
   );
   const [searchQuery, setSearchQuery] = useState<string>(
     initialFilters?.query || ""
-  );
-  const [priceTier, setPriceTier] = useState<PriceTierFilter>(
-    initialFilters?.priceTier || "all"
   );
   const [minRating45, setMinRating45] = useState<boolean>(
     Boolean(initialFilters?.minRating45)
@@ -83,6 +67,12 @@ export function StorefrontClient({
     initialFilters?.sortBy || "featured"
   );
 
+  // Saved Favorites (persisted locally so shoppers can save items without an account)
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [favoritesOnly, setFavoritesOnly] = useState<boolean>(
+    Boolean(initialFilters?.favoritesOnly)
+  );
+
   // Side-by-Side Comparison Drawer State (Max 3 products)
   const [compareItems, setCompareItems] = useState<Product[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
@@ -90,6 +80,39 @@ export function StorefrontClient({
   // AI Concierge Slide-Over Drawer State
   const [isAiOpen, setIsAiOpen] = useState<boolean>(false);
   const [aiInitialPrompt, setAiInitialPrompt] = useState<string | null>(null);
+
+  // Hydrate favorites from localStorage on mount & sync across tabs
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setFavoriteIds(parsed.filter((id): id is string => typeof id === "string"));
+        }
+      }
+    } catch {
+      // Ignore storage read issues
+    }
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === FAVORITES_STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setFavoriteIds(
+              parsed.filter((id): id is string => typeof id === "string")
+            );
+          }
+        } catch {
+          // Ignore malformed storage payload
+        }
+      }
+    };
+
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   // Sync non-default filters cleanly to URL query params for Back-button & share support
   useEffect(() => {
@@ -99,9 +122,9 @@ export function StorefrontClient({
       if (trimmedQ) params.set("q", trimmedQ);
       if (activeCategory !== "all") params.set("category", activeCategory);
       if (activePersona !== "all") params.set("persona", activePersona);
-      if (priceTier !== "all") params.set("tier", priceTier);
       if (minRating45) params.set("rating", "45");
       if (badgeFilter !== "all") params.set("badge", badgeFilter);
+      if (favoritesOnly) params.set("saved", "1");
       if (sortBy !== "featured") params.set("sort", sortBy);
 
       const qs = params.toString();
@@ -117,16 +140,26 @@ export function StorefrontClient({
     searchQuery,
     activeCategory,
     activePersona,
-    priceTier,
     minRating45,
     badgeFilter,
+    favoritesOnly,
     sortBy,
   ]);
 
-  // Persist manual region choice for 30 days via cookie
-  const handleRegionChange = (region: RegionCode) => {
-    setActiveRegion(region);
-    document.cookie = `region_pref=${region}; path=/; max-age=2592000; SameSite=Lax`;
+  // Toggle product favorite state & persist to localStorage
+  const handleToggleFavorite = (productId: string) => {
+    setFavoriteIds((prev) => {
+      const exists = prev.includes(productId);
+      const next = exists
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId];
+      try {
+        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage write issues
+      }
+      return next;
+    });
   };
 
   // Toggle product in comparison tray (capped at 3 items)
@@ -156,11 +189,14 @@ export function StorefrontClient({
     setIsCompareOpen(true);
   };
 
-  // Compute filtered & sorted catalog
+  // Compute filtered & sorted global Amazon catalog
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
     const filtered = initialProducts.filter((product) => {
+      if (favoritesOnly && !favoriteIds.includes(product.id)) {
+        return false;
+      }
       if (activeCategory !== "all" && product.categorySlug !== activeCategory) {
         return false;
       }
@@ -175,13 +211,6 @@ export function StorefrontClient({
       }
       if (badgeFilter !== "all" && product.verdictBadge !== badgeFilter) {
         return false;
-      }
-      if (priceTier !== "all") {
-        const tierString = getEffectivePriceTier(product, activeRegion);
-        const level = tierString ? tierString.length : 0;
-        if (priceTier === "budget" && level !== 1) return false;
-        if (priceTier === "mid" && level !== 2) return false;
-        if (priceTier === "pro" && level !== 3) return false;
       }
       if (query) {
         const specsText = Object.values(product.specs)
@@ -207,59 +236,54 @@ export function StorefrontClient({
     return [...filtered].sort((a, b) => {
       if (sortBy === "rating-desc") return b.rating - a.rating;
       if (sortBy === "reviews-desc") return b.reviewCount - a.reviewCount;
-      if (sortBy === "tier-asc") {
-        const aLen = getEffectivePriceTier(a, activeRegion)?.length || 99;
-        const bLen = getEffectivePriceTier(b, activeRegion)?.length || 99;
-        return aLen - bLen;
-      }
       if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
       return b.rating - a.rating;
     });
   }, [
     initialProducts,
+    favoritesOnly,
+    favoriteIds,
     activeCategory,
     activePersona,
     searchQuery,
-    priceTier,
     minRating45,
     badgeFilter,
     sortBy,
-    activeRegion,
   ]);
 
   const hasActiveFilters =
     activeCategory !== "all" ||
     activePersona !== "all" ||
     searchQuery.trim() !== "" ||
-    priceTier !== "all" ||
     minRating45 ||
-    badgeFilter !== "all";
+    badgeFilter !== "all" ||
+    favoritesOnly;
 
   const resetAllFilters = () => {
     setActiveCategory("all");
     setActivePersona("all");
     setSearchQuery("");
-    setPriceTier("all");
     setMinRating45(false);
     setBadgeFilter("all");
+    setFavoritesOnly(false);
     setSortBy("featured");
   };
 
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar
-        activeRegion={activeRegion}
-        onRegionChange={handleRegionChange}
         activeCategory={activeCategory}
         onCategoryChange={setActiveCategory}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         products={initialProducts}
         onOpenAiConcierge={handleOpenAiConcierge}
+        favoriteCount={favoriteIds.length}
+        favoritesOnly={favoritesOnly}
+        onToggleFavoritesOnly={() => setFavoritesOnly((prev) => !prev)}
       />
 
       <EditorialHero
-        activeRegion={activeRegion}
         activePersona={activePersona}
         onSelectPersona={setActivePersona}
         onLaunchAiWithPrompt={handleOpenAiConcierge}
@@ -267,21 +291,40 @@ export function StorefrontClient({
         featuredProducts={initialProducts}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-20 sm:px-6 sm:pb-14 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-16 sm:px-6 sm:pb-14 lg:px-8">
         <SmartFilterBar
-          activeRegion={activeRegion}
-          priceTier={priceTier}
-          onPriceTierChange={setPriceTier}
           minRating45={minRating45}
           onToggleMinRating45={() => setMinRating45((v) => !v)}
           badgeFilter={badgeFilter}
           onBadgeFilterChange={setBadgeFilter}
           sortBy={sortBy}
           onSortByChange={setSortBy}
+          favoritesOnly={favoritesOnly}
+          onToggleFavoritesOnly={() => setFavoritesOnly((v) => !v)}
+          favoriteCount={favoriteIds.length}
           resultCount={filteredProducts.length}
           hasActiveFilters={hasActiveFilters}
           onResetAll={resetAllFilters}
         />
+
+        {favoritesOnly && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-white px-4 py-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-ink-muted">
+              <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" />
+              Showing{" "}
+              <strong className="font-semibold text-ink">
+                Saved Favorites ({favoriteIds.length})
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setFavoritesOnly(false)}
+              className="font-mono text-[11px] font-semibold text-accent hover:underline"
+            >
+              Show All Picks
+            </button>
+          </div>
+        )}
 
         {activeCategory !== "all" && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-white px-4 py-2.5 text-xs">
@@ -314,12 +357,13 @@ export function StorefrontClient({
               <ProductCard
                 key={product.id}
                 product={product}
-                activeRegion={activeRegion}
+                isFavorite={favoriteIds.includes(product.id)}
+                onToggleFavorite={() => handleToggleFavorite(product.id)}
                 isCompared={compareItems.some((c) => c.id === product.id)}
                 onToggleCompare={handleToggleCompare}
                 onAskAiAboutProduct={(prod) =>
                   handleOpenAiConcierge(
-                    `Is the ${prod.title} worth buying, and what accessories pair best with it?`
+                    `Is the ${prod.title} worth buying on Amazon, and what accessories pair best with it?`
                   )
                 }
               />
@@ -329,11 +373,14 @@ export function StorefrontClient({
           <div className="editorial-card flex flex-col items-center justify-center px-6 py-16 text-center">
             <PackageSearch className="h-10 w-10 text-ink-subtle" />
             <h3 className="mt-3 text-lg font-bold text-ink">
-              No verified picks match those exact filters
+              {favoritesOnly
+                ? "No saved favorites yet"
+                : "No verified picks match those exact filters"}
             </h3>
             <p className="mt-1 max-w-md text-sm text-ink-muted">
-              Try clearing one of your filters or ask our AI Concierge to find
-              the closest lab-tested alternative.
+              {favoritesOnly
+                ? "Tap the heart icon on any product card to save gear you want to compare or revisit later."
+                : "Try clearing one of your filters or ask our AI Concierge to find a suitable alternative on Amazon."}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
@@ -341,15 +388,15 @@ export function StorefrontClient({
                 onClick={resetAllFilters}
                 className="btn-international"
               >
-                Reset All Filters
+                {favoritesOnly ? "Browse All Picks" : "Reset All Filters"}
               </button>
               <button
                 type="button"
                 onClick={() =>
                   handleOpenAiConcierge(
                     searchQuery.trim()
-                      ? `Recommend the best verified alternative for "${searchQuery.trim()}".`
-                      : "Help me pick the right Tech & Power gear for my setup."
+                      ? `Recommend a reliable alternative on Amazon for "${searchQuery.trim()}".`
+                      : "Help me pick the right Tech & Power gear on Amazon for my setup."
                   )
                 }
                 className="btn-region-secondary inline-flex items-center gap-1.5"
@@ -365,7 +412,6 @@ export function StorefrontClient({
       <ComparisonDrawer
         items={compareItems}
         isOpen={isCompareOpen}
-        activeRegion={activeRegion}
         onOpen={handleOpenCompare}
         onClose={() => setIsCompareOpen(false)}
         onRemoveItem={(id) =>
@@ -380,23 +426,10 @@ export function StorefrontClient({
       <AiConciergeDrawer
         isOpen={isAiOpen}
         onClose={() => setIsAiOpen(false)}
-        region={activeRegion}
         initialPrompt={aiInitialPrompt}
         onClearInitialPrompt={() => setAiInitialPrompt(null)}
         comparedIds={compareItems.map((item) => item.id)}
         onToggleCompare={handleToggleCompare}
-      />
-
-      <MobileBottomBar
-        compareCount={compareItems.length}
-        onScrollTop={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        onFocusCategories={() =>
-          document
-            .getElementById("category-nav")
-            ?.scrollIntoView({ behavior: "smooth" })
-        }
-        onOpenCompare={handleOpenCompare}
-        onOpenAi={() => handleOpenAiConcierge()}
       />
 
       <Footer />
