@@ -349,11 +349,11 @@ export function Navbar({
                 )}
               </button>
 
-              {/* Ask AI: Orange Text Button on Mobile, Original Style on Desktop */}
+              {/* Ask AI: Mobile outlined button / Original desktop style */}
               <button
                 type="button"
                 onClick={() => onOpenAiConcierge()}
-                className="inline-flex h-9 items-center justify-center rounded-[9px] bg-accent px-3 text-xs font-semibold text-white transition hover:brightness-95 md:gap-1.5 md:rounded-lg md:bg-ink md:px-3 md:hover:bg-ink/90"
+                className="inline-flex h-9 items-center justify-center rounded-[10px] border border-accent bg-transparent px-3 text-xs font-semibold text-ink transition hover:bg-accent/5 md:gap-1.5 md:rounded-lg md:border-transparent md:bg-ink md:px-3 md:text-white md:hover:bg-ink/90"
               >
                 <Sparkles className="hidden h-3.5 w-3.5 text-accent md:inline" />
                 <span>Ask AI</span>
