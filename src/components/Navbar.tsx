@@ -1,5 +1,4 @@
 
-// File: src/components/Navbar.tsx
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -135,14 +134,15 @@ export function Navbar({
       <header className="glass-header sticky top-0 z-40">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           {/* Top Bar */}
-          <div className="flex h-14 items-center justify-between gap-3 sm:h-16">
-            {/* Left: Mobile Hamburger + Brand Wordmark */}
-            <div className="flex items-center gap-2.5">
+          <div className="relative flex h-14 items-center justify-between gap-3 sm:h-16">
+            {/* Left: Mobile Hamburger / Desktop Brand */}
+            <div className="flex shrink-0 items-center">
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen((v) => !v)}
                 aria-expanded={isMobileMenuOpen}
                 aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
+                aria-controls="mobile-navigation-drawer"
                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-white text-ink transition hover:border-ink md:hidden"
               >
                 {isMobileMenuOpen ? (
@@ -154,11 +154,20 @@ export function Navbar({
 
               <Link
                 href="/"
-                className="shrink-0 font-display text-lg font-extrabold tracking-tight text-ink sm:text-xl"
+                className="hidden shrink-0 font-display text-lg font-extrabold tracking-tight text-ink sm:text-xl md:inline-block"
               >
                 Among<span className="text-accent">Picks</span>
               </Link>
             </div>
+
+            {/* Mobile: Precisely Centered Brand */}
+            <Link
+              href="/"
+              aria-label="AmongPicks Home"
+              className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-display text-lg font-extrabold tracking-tight text-ink md:hidden"
+            >
+              Among<span className="text-accent">Picks</span>
+            </Link>
 
             {/* Desktop Center: Category Dropdown + Search */}
             <div className="hidden flex-1 items-center gap-2.5 md:flex md:max-w-lg lg:max-w-xl">
@@ -280,7 +289,7 @@ export function Navbar({
               </div>
             </div>
 
-            {/* Right Nav Links + Favorites + Ask AI */}
+            {/* Right: Desktop Navigation + Favorites / Ask AI */}
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <nav
                 aria-label="Primary Navigation"
@@ -309,13 +318,13 @@ export function Navbar({
                 </Link>
               </nav>
 
-              {/* Saved Favorites Toggle */}
+              {/* Saved Favorites: Desktop / Tablet Only */}
               <button
                 type="button"
                 onClick={onToggleFavoritesOnly}
                 aria-pressed={showFavoritesOnly}
                 title="View saved favorite products"
-                className={`relative inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
+                className={`relative hidden h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition md:inline-flex ${
                   showFavoritesOnly
                     ? "border-red-300 bg-red-50 text-red-700"
                     : "border-hairline bg-white text-ink hover:border-ink"
@@ -340,22 +349,14 @@ export function Navbar({
                 )}
               </button>
 
-              {/* Mobile quick Blog pill + Ask AI */}
-              <Link
-                href="/blog"
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-hairline bg-white px-2.5 text-xs font-semibold text-ink transition hover:border-ink lg:hidden"
-              >
-                <BookOpen className="h-3.5 w-3.5 text-accent" />
-                <span>Insights</span>
-              </Link>
-
+              {/* Ask AI: Orange Text Button on Mobile, Original Style on Desktop */}
               <button
                 type="button"
                 onClick={() => onOpenAiConcierge()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3 text-xs font-semibold text-white transition hover:bg-ink/90"
+                className="inline-flex h-9 items-center justify-center rounded-[9px] bg-accent px-3 text-xs font-semibold text-white transition hover:brightness-95 md:gap-1.5 md:rounded-lg md:bg-ink md:px-3 md:hover:bg-ink/90"
               >
-                <Sparkles className="h-3.5 w-3.5 text-accent" />
-                <span className="hidden sm:inline">Ask AI</span>
+                <Sparkles className="hidden h-3.5 w-3.5 text-accent md:inline" />
+                <span>Ask AI</span>
               </button>
             </div>
           </div>
@@ -423,6 +424,7 @@ export function Navbar({
       {/* Mobile Hamburger Slide-Over Menu */}
       {isMobileMenuOpen && (
         <div
+          id="mobile-navigation-drawer"
           className="fixed inset-0 z-50 flex md:hidden"
           role="dialog"
           aria-modal="true"
@@ -462,6 +464,7 @@ export function Navbar({
                     onToggleFavoritesOnly();
                     setIsMobileMenuOpen(false);
                   }}
+                  aria-pressed={showFavoritesOnly}
                   className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
                     showFavoritesOnly
                       ? "border-red-300 bg-red-50 text-red-700"
@@ -530,8 +533,9 @@ export function Navbar({
                   <Link
                     href="/blog"
                     onClick={() => setIsMobileMenuOpen(false)}
-                    className="block rounded-lg px-3 py-2 text-ink hover:bg-canvas"
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-ink hover:bg-canvas"
                   >
+                    <BookOpen className="h-4 w-4 text-accent" />
                     Insights &amp; Buying Guides
                   </Link>
 
