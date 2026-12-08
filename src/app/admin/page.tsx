@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import {
   Activity,
   ArrowLeft,
+  BarChart3,
   BookOpen,
   Copy,
   ExternalLink,
@@ -38,12 +39,14 @@ import {
   safeEqualStrings,
   sanitizeOptionalVideoUrl,
   sanitizePublicHttpUrl,
+  sanitizeRichBlogHtml,
   signAdminSession,
 } from "@/lib/security";
 import {
   AdminProductForm,
   type AdminEditableProduct,
 } from "@/components/AdminProductForm";
+import type { EditorProductLinkOption } from "@/components/BlogRichTextEditor";
 import { AdminToast } from "@/components/AdminToast";
 import type { Product } from "@/types/product";
 
@@ -351,7 +354,10 @@ async function saveProductAction(formData: FormData) {
   const editorialSummary = String(
     formData.get("editorial_summary") ?? ""
   ).trim();
-  const reviewBodyInput = String(formData.get("review_body") ?? "").trim();
+  const rawReviewBodyInput = String(formData.get("review_body") ?? "").trim();
+  const sanitizedReviewBody = rawReviewBodyInput
+    ? sanitizeRichBlogHtml(rawReviewBodyInput)
+    : "";
 
   const imageUrl = sanitizePublicHttpUrl(formData.get("image_url"));
   if (!slug || !name || !brand || !categorySlug || !imageUrl) {
@@ -416,7 +422,7 @@ async function saveProductAction(formData: FormData) {
     verdict_badge: verdictBadge,
     tagline: taglineInput || editorialSummary.slice(0, 140) || name,
     editorial_summary: editorialSummary || taglineInput || name,
-    review_body: reviewBodyInput || editorialSummary || name,
+    review_body: sanitizedReviewBody || editorialSummary || name,
     image_url: imageUrl,
     gallery_urls: galleryUrls,
     video_url: safeVideoUrl,
@@ -794,6 +800,14 @@ export default async function AdminDashboardPage({
         isFeatured: isDuplicateMode ? false : sourceProduct.isFeatured,
       }
     : null;
+
+  const availableEditorProducts: EditorProductLinkOption[] = products.map(
+    (p) => ({
+      slug: p.slug,
+      title: p.title,
+      hasAmazon: Boolean(p.amazonUrl || p.amazonAsin),
+    })
+  );
 
   const sampledClicks = clicks.length;
   const amazonClicks = clicks.filter((c) => c.store === "amazon").length;
@@ -1492,6 +1506,7 @@ export default async function AdminDashboardPage({
             }
             editingProduct={editableProduct}
             isDuplicateMode={isDuplicateMode}
+            availableProducts={availableEditorProducts}
             saveAction={saveProductAction}
           />
         </section>
