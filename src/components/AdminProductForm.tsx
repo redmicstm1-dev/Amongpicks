@@ -27,10 +27,8 @@ export interface AdminEditableProduct {
   rating: number;
   reviewCount: number;
   amazonPriceTier?: string;
-  jumiaPriceTier?: string;
   amazonAsin?: string;
   amazonUrl?: string;
-  jumiaUrl?: string;
   specsText: string;
   prosText: string;
   consText: string;
@@ -165,7 +163,6 @@ export function AdminProductForm({
   const [amazonAsin, setAmazonAsin] = useState(
     editingProduct?.amazonAsin ?? ""
   );
-  const [jumiaUrl, setJumiaUrl] = useState(editingProduct?.jumiaUrl ?? "");
 
   const [isUploadingPrimary, setIsUploadingPrimary] = useState(false);
   const [isUploadingGallery, setIsUploadingGallery] = useState(false);
@@ -286,12 +283,11 @@ export function AdminProductForm({
 
   const handleFormSubmit = (e: FormEvent<HTMLFormElement>) => {
     const hasAmazonStore = Boolean(amazonUrl.trim() || amazonAsin.trim());
-    const hasJumiaStore = Boolean(jumiaUrl.trim());
 
-    if (!hasAmazonStore && !hasJumiaStore) {
+    if (!hasAmazonStore) {
       e.preventDefault();
       setFormError(
-        "Please supply at least one storefront link (either Amazon URL/ASIN or Jumia URL)."
+        "Please supply an Amazon product URL or ASIN before saving."
       );
       return;
     }
@@ -413,28 +409,17 @@ export function AdminProductForm({
 
         <div>
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-            Global Tier / Nigeria Tier
+            Price Tier (Optional)
           </label>
-          <div className="mt-1.5 grid grid-cols-2 gap-2">
-            <select
-              name="price_tier_global"
-              defaultValue={editingProduct?.amazonPriceTier ?? "$$"}
-              className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-            >
-              <option value="$">$ (Budget)</option>
-              <option value="$$">$$ (Mid)</option>
-              <option value="$$$">$$$ (Pro)</option>
-            </select>
-            <select
-              name="price_tier_ng"
-              defaultValue={editingProduct?.jumiaPriceTier ?? "₦₦"}
-              className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-            >
-              <option value="₦">₦ (Budget)</option>
-              <option value="₦₦">₦₦ (Mid)</option>
-              <option value="₦₦₦">₦₦₦ (Pro)</option>
-            </select>
-          </div>
+          <select
+            name="price_tier_global"
+            defaultValue={editingProduct?.amazonPriceTier ?? "$$"}
+            className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
+          >
+            <option value="$">$ (Budget)</option>
+            <option value="$$">$$ (Mid-Range)</option>
+            <option value="$$$">$$$ (Pro)</option>
+          </select>
         </div>
 
         <div>
@@ -469,7 +454,7 @@ export function AdminProductForm({
             name="amazon_asin"
             value={amazonAsin}
             onChange={(e) => setAmazonAsin(e.target.value)}
-            placeholder="B0BYN8WS9C (leave blank if Jumia-only)"
+            placeholder="B0BYN8WS9C"
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -522,7 +507,7 @@ export function AdminProductForm({
               required
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://ng.jumia.is/... or upload a photo above"
+              placeholder="https://m.media-amazon.com/images/... or upload a photo above"
               className="h-10 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 font-mono text-xs focus:border-[#18181B] focus:outline-none"
             />
           </div>
@@ -680,40 +665,24 @@ export function AdminProductForm({
         </div>
       </div>
 
-      {/* Row 3: Dual-Market Storefront URLs */}
+      {/* Row 3: Amazon Storefront URL */}
       <div className="space-y-2">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-              Amazon Base URL (Leave blank to hide Amazon button)
-            </label>
-            <input
-              name="amazon_url"
-              type="url"
-              value={amazonUrl}
-              onChange={(e) => setAmazonUrl(e.target.value)}
-              placeholder="https://www.amazon.com/dp/B0BYN8WS9C"
-              className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-              Jumia / JForce URL (Leave blank to hide Jumia button)
-            </label>
-            <input
-              name="jumia_url"
-              type="url"
-              value={jumiaUrl}
-              onChange={(e) => setJumiaUrl(e.target.value)}
-              placeholder="https://www.jumia.com.ng/..."
-              className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-            />
-          </div>
+        <div>
+          <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
+            Amazon Product URL (or provide ASIN above) *
+          </label>
+          <input
+            name="amazon_url"
+            type="url"
+            value={amazonUrl}
+            onChange={(e) => setAmazonUrl(e.target.value)}
+            placeholder="https://www.amazon.com/dp/B0BYN8WS9C"
+            className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
+          />
         </div>
         <p className="font-mono text-[11px] text-[#71717A]">
-          At least one store link is required. Only buttons for supplied stores
-          appear on the storefront.
+          Your Amazon Associate tracking tag is appended automatically on every
+          outbound click.
         </p>
       </div>
 
@@ -741,7 +710,7 @@ export function AdminProductForm({
             name="review_body"
             rows={3}
             defaultValue={editingProduct?.reviewBody ?? ""}
-            placeholder="Detailed bench-test notes, thermal checks, and Nigerian/Global fit..."
+            placeholder="Detailed bench-test notes, thermal checks, and real-world fit..."
             className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -839,7 +808,7 @@ export function AdminProductForm({
         <button
           type="submit"
           disabled={isAnyUploadActive}
-          className="btn-nigeria px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
+          className="btn-international px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
         >
           {isUpdatingExisting ? "Update Product" : "Publish Product"}
         </button>
