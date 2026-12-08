@@ -39,6 +39,22 @@ export const metadata: Metadata = {
   description:
     "Skip the 4,000 fake reviews. Lab-vetted power banks, GaN chargers, portable power stations, and creator desk gear for International and Nigerian shoppers.",
   metadataBase: new URL(siteUrl),
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  verification: {
+    google: "8-bvclZRs21PfvprLhmQVkihpNPSoZ4iawrKiKTtAlE",
+  },
   openGraph: {
     type: "website",
     siteName: "AmongPicks",
