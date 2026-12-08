@@ -1,4 +1,4 @@
-// File: src/components/ProductCard.tsx
+
 "use client";
 
 import { useState } from "react";
@@ -9,6 +9,7 @@ import {
   Heart,
   ImageOff,
   Scale,
+  Sparkles,
   Star,
 } from "lucide-react";
 import { Product } from "@/types/product";
@@ -19,6 +20,7 @@ interface ProductCardProps {
   onToggleFavorite: (product: Product) => void;
   isCompared?: boolean;
   onToggleCompare?: (product: Product) => void;
+  onAskAiAboutProduct?: (product: Product) => void;
 }
 
 const KNOWN_IMAGE_HOSTS = [
@@ -31,6 +33,7 @@ const KNOWN_IMAGE_HOSTS = [
 function isOptimizedImageHost(url: string): boolean {
   try {
     const parsed = new URL(url);
+
     return (
       KNOWN_IMAGE_HOSTS.includes(parsed.hostname) ||
       parsed.hostname.endsWith(".supabase.co")
@@ -46,15 +49,20 @@ export function ProductCard({
   onToggleFavorite,
   isCompared = false,
   onToggleCompare,
+  onAskAiAboutProduct,
 }: ProductCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
+
   const encodedSlug = encodeURIComponent(product.slug);
-  const useNextImage = !imgFailed && isOptimizedImageHost(product.imageUrl);
+  const useNextImage =
+    !imgFailed && isOptimizedImageHost(product.imageUrl);
 
   return (
     <article
       className={`editorial-card group flex flex-col justify-between p-5 transition-all ${
-        isCompared ? "border-accent/60 ring-1 ring-accent/40" : ""
+        isCompared
+          ? "border-accent/60 ring-1 ring-accent/40"
+          : ""
       }`}
     >
       <div>
@@ -104,6 +112,7 @@ export function ProductCard({
                   ? `Remove ${product.title} from favorites`
                   : `Save ${product.title} to favorites`
               }
+              aria-pressed={isFavorite}
               className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition active:scale-90 ${
                 isFavorite
                   ? "border-red-200 bg-red-50 text-red-500"
@@ -112,7 +121,9 @@ export function ProductCard({
             >
               <Heart
                 className={`h-4 w-4 transition-colors ${
-                  isFavorite ? "fill-red-500 text-red-500" : ""
+                  isFavorite
+                    ? "fill-red-500 text-red-500"
+                    : ""
                 }`}
               />
             </button>
@@ -164,15 +175,18 @@ export function ProductCard({
         </div>
 
         {/* Product Title */}
-        <Link href={`/reviews/${encodedSlug}`} className="block">
+        <Link
+          href={`/reviews/${encodedSlug}`}
+          className="block"
+        >
           <h3 className="font-display text-base font-bold leading-snug text-ink transition-colors hover:text-accent">
             {product.title}
           </h3>
         </Link>
       </div>
 
-      {/* Uncluttered Action Zone */}
-      <div className="mt-5 border-t border-hairline pt-4">
+      {/* Product Actions */}
+      <div className="mt-5 flex flex-col gap-2 border-t border-hairline pt-4">
         <Link
           href={`/reviews/${encodedSlug}`}
           className="btn-international flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold"
@@ -180,6 +194,18 @@ export function ProductCard({
           <span>Check Details</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
+
+        {onAskAiAboutProduct && (
+          <button
+            type="button"
+            onClick={() => onAskAiAboutProduct(product)}
+            aria-label={`Ask AI about ${product.title}`}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs font-semibold text-accent transition hover:border-accent/60 hover:bg-accent/10 active:scale-[0.99]"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Ask AI about this product</span>
+          </button>
+        )}
       </div>
     </article>
   );
