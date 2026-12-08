@@ -1,10 +1,12 @@
+
 // File: src/app/go/[slug]/route.ts
+
 import { after, NextRequest, NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
   getProductBySlug,
 } from "@/lib/supabase/server";
-import type { Product } from "@/types/product";
+import type { Product, ClickSource } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,40 @@ type DeviceType = "mobile" | "tablet" | "desktop" | "bot" | "unknown";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const VALID_CLICK_SOURCES = new Set<ClickSource>([
+  "grid",
+  "comparison_drawer",
+  "ai_concierge",
+  "article",
+  "sticky_bar",
+  "compare_page",
+  "hero",
+]);
+
+const AMAZON_DOMAINS = [
+  "amazon.com",
+  "amazon.co.uk",
+  "amazon.ca",
+  "amazon.de",
+  "amazon.fr",
+  "amazon.it",
+  "amazon.es",
+  "amazon.co.jp",
+  "amazon.com.au",
+  "amazon.in",
+  "amazon.com.mx",
+  "amazon.nl",
+  "amazon.se",
+  "amazon.pl",
+  "amazon.com.be",
+  "amazon.sg",
+  "amazon.ae",
+  "amazon.sa",
+  "amazon.com.tr",
+  "amazon.com.br",
+  "amazon.eg",
+];
 
 function extractUserCountry(request: NextRequest): string {
   const rawCountry =
@@ -21,11 +57,13 @@ function extractUserCountry(request: NextRequest): string {
     "";
 
   const normalized = rawCountry.trim().toUpperCase();
+
   return /^[A-Z]{2}$/.test(normalized) ? normalized : "UNKNOWN";
 }
 
 function detectDeviceType(userAgent: string | null): DeviceType {
   if (!userAgent) return "unknown";
+
   const ua = userAgent.toLowerCase();
 
   if (
@@ -55,18 +93,19 @@ function detectDeviceType(userAgent: string | null): DeviceType {
   return "unknown";
 }
 
-function sanitizeSource(rawSource: string | null): string {
+function sanitizeSource(rawSource: string | null): ClickSource {
   if (!rawSource) return "grid";
-  const cleaned = rawSource
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, "");
 
-  return cleaned.length > 0 ? cleaned.slice(0, 50) : "grid";
+  const cleaned = rawSource.trim().toLowerCase();
+
+  return VALID_CLICK_SOURCES.has(cleaned as ClickSource)
+    ? (cleaned as ClickSource)
+    : "grid";
 }
 
 function getValidAmazonTag(): string | null {
   const tag = process.env.AMAZON_ASSOCIATE_TAG?.trim();
+
   if (
     !tag ||
     tag.includes("your-") ||
@@ -75,7 +114,17 @@ function getValidAmazonTag(): string | null {
   ) {
     return null;
   }
+
   return tag;
+}
+
+function isAmazonUrl(url: URL): boolean {
+  const hostname = url.hostname.toLowerCase();
+
+  return AMAZON_DOMAINS.some(
+    (domain) =>
+      hostname === domain || hostname.endsWith(`.${domain}`)
+  );
 }
 
 function buildAmazonDestination(product: Product): string {
@@ -86,7 +135,11 @@ function buildAmazonDestination(product: Product): string {
 
   if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
     try {
-      targetUrl = new URL(rawUrl);
+      const parsedUrl = new URL(rawUrl);
+
+      if (isAmazonUrl(parsedUrl)) {
+        targetUrl = parsedUrl;
+      }
     } catch {
       targetUrl = null;
     }
@@ -105,6 +158,7 @@ function buildAmazonDestination(product: Product): string {
   }
 
   const associateTag = getValidAmazonTag();
+
   if (associateTag) {
     targetUrl.searchParams.set("tag", associateTag);
   }
@@ -115,13 +169,14 @@ function buildAmazonDestination(product: Product): string {
 async function logClickTelemetry(payload: {
   productId: string | null;
   productSlug: string;
-  source: string;
+  source: ClickSource;
   userCountry: string;
   deviceType: DeviceType;
   referrer: string | null;
 }): Promise<void> {
   try {
     const supabaseAdmin = createSupabaseAdminClient();
+
     if (!supabaseAdmin) {
       console.warn(
         "[Telemetry] Skipped click insert: SUPABASE_SERVICE_ROLE_KEY not configured."
@@ -146,8 +201,27 @@ async function logClickTelemetry(payload: {
       );
     }
   } catch (err) {
-    console.warn("[Telemetry] Unexpected failure logging affiliate click:", err);
+    console.warn(
+      "[Telemetry] Unexpected failure logging affiliate click:",
+      err
+    );
   }
+}
+
+function errorResponse(
+  message: string,
+  status: number
+): NextResponse {
+  return NextResponse.json(
+    { error: message },
+    {
+      status,
+      headers: {
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-store",
+      },
+    }
+  );
 }
 
 export async function GET(
@@ -157,6 +231,7 @@ export async function GET(
   const { slug } = await context.params;
 
   let cleanSlug = "";
+
   try {
     cleanSlug = decodeURIComponent(slug ?? "").trim();
   } catch {
@@ -164,41 +239,40 @@ export async function GET(
   }
 
   if (!cleanSlug) {
-    return NextResponse.json(
-      { error: "Missing product slug" },
-      {
-        status: 400,
-        headers: {
-          "X-Robots-Tag": "noindex, nofollow",
-          "Cache-Control": "no-store",
-        },
-      }
-    );
+    return errorResponse("Missing product slug", 400);
   }
 
   const product = await getProductBySlug(cleanSlug);
 
   if (!product) {
-    return NextResponse.json(
-      { error: "Product not found" },
-      {
-        status: 404,
-        headers: {
-          "X-Robots-Tag": "noindex, nofollow",
-          "Cache-Control": "no-store",
-        },
-      }
-    );
+    return errorResponse("Product not found", 404);
   }
 
   const searchParams = request.nextUrl.searchParams;
+  const requestedStore = searchParams.get("store");
+
+  // Allow omitted store parameters for compatibility with existing links.
+  if (requestedStore && requestedStore !== "amazon") {
+    return errorResponse("Unsupported store", 400);
+  }
+
+  // Do not redirect products without an available Amazon listing.
+  if (!product.hasAmazon) {
+    return errorResponse("Amazon listing unavailable", 404);
+  }
+
   const userCountry = extractUserCountry(request);
   const source = sanitizeSource(searchParams.get("src"));
-  const deviceType = detectDeviceType(request.headers.get("user-agent"));
+  const deviceType = detectDeviceType(
+    request.headers.get("user-agent")
+  );
+
   const rawReferrer = request.headers.get("referer");
   const referrer = rawReferrer ? rawReferrer.slice(0, 500) : null;
 
-  const safeProductId = UUID_REGEX.test(product.id) ? product.id : null;
+  const safeProductId = UUID_REGEX.test(product.id)
+    ? product.id
+    : null;
 
   after(async () => {
     await logClickTelemetry({
@@ -213,13 +287,19 @@ export async function GET(
 
   const destinationUrl = buildAmazonDestination(product);
 
-  const response = NextResponse.redirect(destinationUrl, { status: 302 });
+  const response = NextResponse.redirect(destinationUrl, {
+    status: 302,
+  });
+
   response.headers.set("X-Robots-Tag", "noindex, nofollow");
   response.headers.set(
     "Cache-Control",
     "no-store, no-cache, must-revalidate, proxy-revalidate"
   );
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set(
+    "Referrer-Policy",
+    "strict-origin-when-cross-origin"
+  );
 
   return response;
 }
