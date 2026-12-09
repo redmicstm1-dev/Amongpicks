@@ -1,4 +1,4 @@
-// File: src/components/AdminProductForm.tsx
+
 "use client";
 
 import { useState, type ChangeEvent, type FormEvent } from "react";
@@ -6,7 +6,6 @@ import {
   ImagePlus,
   Loader2,
   RefreshCw,
-  ShieldCheck,
   Upload,
   Video,
   X,
@@ -28,8 +27,6 @@ export interface AdminEditableProduct {
   imageUrl: string;
   galleryUrls: string[];
   videoUrl?: string;
-  rating: number;
-  reviewCount: number;
   amazonPriceTier?: string;
   amazonAsin?: string;
   amazonUrl?: string;
@@ -76,12 +73,24 @@ function slugifyTitle(value: string): string {
 
 function normalizeInitialReviewHtml(raw?: string): string {
   const trimmed = (raw ?? "").trim();
+
   if (!trimmed) {
-    return "<h3>Hands-On Testing &amp; Thermal Notes</h3><p>Share detailed bench-test notes, thermal checks, charging curves, and real-world fit...</p>";
+    return [
+      "<h3>Product Overview</h3>",
+      "<p>Introduce the product, its intended use, and the features that distinguish it.</p>",
+      "<h3>Key Features and Specifications</h3>",
+      "<p>Explain the manufacturer's published specifications and what they mean in practical use.</p>",
+      "<h3>What to Consider</h3>",
+      "<p>Discuss relevant strengths, limitations, compatibility, and suitability for different users.</p>",
+      "<h3>Who Should Consider This Product?</h3>",
+      "<p>Describe the users and use cases this product may suit.</p>",
+    ].join("");
   }
+
   if (/<[a-z][\s\S]*>/i.test(trimmed)) {
     return trimmed;
   }
+
   return trimmed
     .split(/\n{2,}/)
     .map((para) => `<p>${para.replace(/\n/g, "<br />")}</p>`)
@@ -97,10 +106,15 @@ async function uploadImageFile(file: File): Promise<string> {
     body: payload,
   });
 
-  const data = (await response.json()) as { url?: string; error?: string };
+  const data = (await response.json()) as {
+    url?: string;
+    error?: string;
+  };
+
   if (!response.ok || !data.url) {
     throw new Error(data.error || "Image upload failed.");
   }
+
   return data.url;
 }
 
@@ -108,6 +122,7 @@ async function uploadVideoViaSignedUrl(file: File): Promise<string> {
   if (!ALLOWED_VIDEO_TYPES.includes(file.type.toLowerCase())) {
     throw new Error("Only MP4, WebM, or MOV videos are allowed.");
   }
+
   if (file.size <= 0 || file.size > MAX_VIDEO_BYTES) {
     throw new Error("Video must be 30 MB or smaller.");
   }
@@ -129,7 +144,9 @@ async function uploadVideoViaSignedUrl(file: File): Promise<string> {
   };
 
   if (!signRes.ok || !signData.signedUrl || !signData.publicUrl) {
-    throw new Error(signData.error || "Failed to initialize video upload.");
+    throw new Error(
+      signData.error || "Failed to initialize video upload."
+    );
   }
 
   const putRes = await fetch(signData.signedUrl, {
@@ -141,7 +158,9 @@ async function uploadVideoViaSignedUrl(file: File): Promise<string> {
   });
 
   if (!putRes.ok) {
-    throw new Error("Direct storage upload failed. Verify video format/size.");
+    throw new Error(
+      "Direct storage upload failed. Verify video format/size."
+    );
   }
 
   return signData.publicUrl;
@@ -172,14 +191,23 @@ export function AdminProductForm({
   const [slugManuallyEdited, setSlugManuallyEdited] =
     useState(isUpdatingExisting);
 
-  const [imageUrl, setImageUrl] = useState(editingProduct?.imageUrl ?? "");
+  const [imageUrl, setImageUrl] = useState(
+    editingProduct?.imageUrl ?? ""
+  );
+
   const [galleryUrls, setGalleryUrls] = useState<string[]>(
     editingProduct?.galleryUrls ?? []
   );
-  const [galleryUrlInput, setGalleryUrlInput] = useState("");
-  const [videoUrl, setVideoUrl] = useState(editingProduct?.videoUrl ?? "");
 
-  const [amazonUrl, setAmazonUrl] = useState(editingProduct?.amazonUrl ?? "");
+  const [galleryUrlInput, setGalleryUrlInput] = useState("");
+  const [videoUrl, setVideoUrl] = useState(
+    editingProduct?.videoUrl ?? ""
+  );
+
+  const [amazonUrl, setAmazonUrl] = useState(
+    editingProduct?.amazonUrl ?? ""
+  );
+
   const [amazonAsin, setAmazonAsin] = useState(
     editingProduct?.amazonAsin ?? ""
   );
@@ -191,7 +219,9 @@ export function AdminProductForm({
 
   const handleTitleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const nextTitle = e.target.value;
+
     setTitle(nextTitle);
+
     if (!slugManuallyEdited) {
       setSlug(slugifyTitle(nextTitle));
     }
@@ -199,6 +229,7 @@ export function AdminProductForm({
 
   const handleSlugChange = (e: ChangeEvent<HTMLInputElement>) => {
     const nextSlug = e.target.value;
+
     setSlug(nextSlug);
     setSlugManuallyEdited(nextSlug.trim().length > 0);
   };
@@ -208,63 +239,88 @@ export function AdminProductForm({
     setSlugManuallyEdited(false);
   };
 
-  const handlePrimaryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handlePrimaryUpload = async (
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     e.target.value = "";
+
     if (!file) return;
 
     setFormError(null);
     setIsUploadingPrimary(true);
+
     try {
       const uploadedUrl = await uploadImageFile(file);
       setImageUrl(uploadedUrl);
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : "Failed to upload primary image."
+        err instanceof Error
+          ? err.message
+          : "Failed to upload primary image."
       );
     } finally {
       setIsUploadingPrimary(false);
     }
   };
 
-  const handleGalleryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleGalleryUpload = async (
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
+
     if (files.length === 0) return;
 
     setFormError(null);
     setIsUploadingGallery(true);
+
     try {
-      const uploaded = await Promise.all(files.map((f) => uploadImageFile(f)));
+      const uploaded = await Promise.all(
+        files.map((file) => uploadImageFile(file))
+      );
+
       setGalleryUrls((prev) => {
         const merged = [...prev];
+
         for (const url of uploaded) {
-          if (!merged.includes(url)) merged.push(url);
+          if (!merged.includes(url)) {
+            merged.push(url);
+          }
         }
+
         return merged;
       });
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : "Failed to upload gallery image."
+        err instanceof Error
+          ? err.message
+          : "Failed to upload gallery image."
       );
     } finally {
       setIsUploadingGallery(false);
     }
   };
 
-  const handleVideoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleVideoUpload = async (
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     e.target.value = "";
+
     if (!file) return;
 
     setFormError(null);
     setIsUploadingVideo(true);
+
     try {
       const uploadedVideoUrl = await uploadVideoViaSignedUrl(file);
       setVideoUrl(uploadedVideoUrl);
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : "Failed to upload product video."
+        err instanceof Error
+          ? err.message
+          : "Failed to upload product video."
       );
     } finally {
       setIsUploadingVideo(false);
@@ -273,49 +329,71 @@ export function AdminProductForm({
 
   const handleAddGalleryUrl = () => {
     const trimmed = galleryUrlInput.trim();
+
     if (!trimmed) return;
+
     if (!/^https?:\/\//i.test(trimmed)) {
-      setFormError("Gallery URL must start with http:// or https://");
+      setFormError(
+        "Gallery URL must start with http:// or https://"
+      );
       return;
     }
+
     setFormError(null);
+
     setGalleryUrls((prev) =>
       prev.includes(trimmed) ? prev : [...prev, trimmed]
     );
+
     setGalleryUrlInput("");
   };
 
   const handleRemoveGalleryUrl = (urlToRemove: string) => {
-    setGalleryUrls((prev) => prev.filter((u) => u !== urlToRemove));
+    setGalleryUrls((prev) =>
+      prev.filter((url) => url !== urlToRemove)
+    );
   };
 
   const handlePromoteToMain = (urlToPromote: string) => {
     const previousMain = imageUrl.trim();
+
     setImageUrl(urlToPromote);
+
     setGalleryUrls((prev) => {
-      const filtered = prev.filter((u) => u !== urlToPromote);
+      const filtered = prev.filter(
+        (url) => url !== urlToPromote
+      );
+
       if (previousMain && !filtered.includes(previousMain)) {
         return [previousMain, ...filtered];
       }
+
       return filtered;
     });
   };
 
   const handleFormSubmit = (e: FormEvent<HTMLFormElement>) => {
-    const hasAmazonStore = Boolean(amazonUrl.trim() || amazonAsin.trim());
+    const hasAmazonStore = Boolean(
+      amazonUrl.trim() || amazonAsin.trim()
+    );
 
     if (!hasAmazonStore) {
       e.preventDefault();
+
       setFormError(
         "Please supply an Amazon product URL or ASIN before saving."
       );
+
       return;
     }
+
     setFormError(null);
   };
 
   const isAnyUploadActive =
-    isUploadingPrimary || isUploadingGallery || isUploadingVideo;
+    isUploadingPrimary ||
+    isUploadingGallery ||
+    isUploadingVideo;
 
   return (
     <form
@@ -326,8 +404,13 @@ export function AdminProductForm({
       <input
         type="hidden"
         name="original_slug"
-        value={isUpdatingExisting ? editingProduct?.slug ?? "" : ""}
+        value={
+          isUpdatingExisting
+            ? editingProduct?.slug ?? ""
+            : ""
+        }
       />
+
       <input
         type="hidden"
         name="gallery_urls"
@@ -346,6 +429,7 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Product Title *
           </label>
+
           <input
             name="name"
             required
@@ -361,6 +445,7 @@ export function AdminProductForm({
             <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
               URL Slug (Auto-generated)
             </label>
+
             <button
               type="button"
               onClick={handleRegenerateSlug}
@@ -370,6 +455,7 @@ export function AdminProductForm({
               <span>Sync from title</span>
             </button>
           </div>
+
           <input
             name="slug"
             value={slug}
@@ -383,6 +469,7 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Brand *
           </label>
+
           <input
             name="brand"
             required
@@ -396,10 +483,13 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Category *
           </label>
+
           <select
             name="category_slug"
             required
-            defaultValue={editingProduct?.categorySlug ?? "power-banks"}
+            defaultValue={
+              editingProduct?.categorySlug ?? "power-banks"
+            }
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
           >
             {CATEGORY_OPTIONS.map((cat) => (
@@ -414,9 +504,12 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Verdict Badge
           </label>
+
           <select
             name="verdict_badge"
-            defaultValue={editingProduct?.verdictBadge ?? "Editor's Choice"}
+            defaultValue={
+              editingProduct?.verdictBadge ?? "Editor's Choice"
+            }
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
           >
             {BADGE_OPTIONS.map((badge) => (
@@ -431,6 +524,7 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Price Tier (Optional)
           </label>
+
           <select
             name="price_tier_global"
             defaultValue={editingProduct?.amazonPriceTier ?? "$$"}
@@ -444,32 +538,9 @@ export function AdminProductForm({
 
         <div>
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
-            Rating (0–5) &amp; Review Count
-          </label>
-          <div className="mt-1.5 grid grid-cols-2 gap-2">
-            <input
-              name="rating"
-              type="number"
-              step="0.05"
-              min="0"
-              max="5"
-              defaultValue={editingProduct?.rating ?? 4.75}
-              className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-            />
-            <input
-              name="review_count"
-              type="number"
-              min="0"
-              defaultValue={editingProduct?.reviewCount ?? 500}
-              className="h-10 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Amazon ASIN (Optional)
           </label>
+
           <input
             name="amazon_asin"
             value={amazonAsin}
@@ -480,13 +551,14 @@ export function AdminProductForm({
         </div>
       </div>
 
-      {/* Row 2: Primary Image, Multi-Image Gallery & Optional Product Video */}
+      {/* Row 2: Primary Image, Gallery & Product Video */}
       <div className="space-y-4 rounded-2xl border border-[#E4E4E7] bg-[#FAFAFA] p-4 sm:p-5">
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="block font-mono text-[11px] font-semibold uppercase text-[#18181B]">
               Primary Studio Image * (JPG, PNG, WebP, AVIF · Max 4 MB)
             </label>
+
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 font-mono text-[11px] font-semibold text-[#18181B] transition hover:border-[#18181B]">
               {isUploadingPrimary ? (
                 <>
@@ -499,6 +571,7 @@ export function AdminProductForm({
                   <span>Upload Image</span>
                 </>
               )}
+
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif"
@@ -540,6 +613,7 @@ export function AdminProductForm({
               <span className="block font-mono text-[11px] font-semibold uppercase text-[#18181B]">
                 Review Page Gallery Images ({galleryUrls.length} added)
               </span>
+
               <span className="text-[11px] text-[#71717A]">
                 Shown as interactive thumbnails on /reviews/[slug].
               </span>
@@ -557,6 +631,7 @@ export function AdminProductForm({
                   <span>Upload Gallery Photos</span>
                 </>
               )}
+
               <input
                 type="file"
                 multiple
@@ -576,6 +651,7 @@ export function AdminProductForm({
               placeholder="Or paste an extra image URL and click Add..."
               className="h-9 flex-1 rounded-xl border border-[#E4E4E7] bg-white px-3 font-mono text-xs focus:border-[#18181B] focus:outline-none"
             />
+
             <button
               type="button"
               onClick={handleAddGalleryUrl}
@@ -611,7 +687,10 @@ export function AdminProductForm({
                   </div>
 
                   <div className="mt-1.5 flex items-center justify-between font-mono text-[10px]">
-                    <span className="text-[#71717A]">#{idx + 1}</span>
+                    <span className="text-[#71717A]">
+                      #{idx + 1}
+                    </span>
+
                     <button
                       type="button"
                       onClick={() => handlePromoteToMain(url)}
@@ -633,6 +712,7 @@ export function AdminProductForm({
               <span className="block font-mono text-[11px] font-semibold uppercase text-[#18181B]">
                 Product Video (Optional · MP4/WebM/MOV Max 30 MB or YouTube)
               </span>
+
               <span className="text-[11px] text-[#71717A]">
                 Leave blank if unavailable. Displayed as a Video tab inside the
                 review gallery.
@@ -651,6 +731,7 @@ export function AdminProductForm({
                   <span>Upload Video</span>
                 </>
               )}
+
               <input
                 type="file"
                 accept="video/mp4,video/webm,video/quicktime"
@@ -670,6 +751,7 @@ export function AdminProductForm({
               placeholder="Optional: paste YouTube / Shorts link or upload MP4/WebM above"
               className="h-10 flex-1 rounded-xl border border-[#E4E4E7] bg-white px-3 font-mono text-xs focus:border-[#18181B] focus:outline-none"
             />
+
             {videoUrl && (
               <button
                 type="button"
@@ -691,6 +773,7 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Amazon Product URL (or provide ASIN above) *
           </label>
+
           <input
             name="amazon_url"
             type="url"
@@ -700,6 +783,7 @@ export function AdminProductForm({
             className="mt-1.5 h-10 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 font-mono text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
+
         <p className="font-mono text-[11px] text-[#71717A]">
           Your Amazon Associate tracking tag is appended automatically on every
           outbound click.
@@ -712,12 +796,13 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Editorial Summary * (Shown on product cards &amp; hero verdict)
           </label>
+
           <textarea
             name="editorial_summary"
             rows={2}
             required
             defaultValue={editingProduct?.editorialSummary ?? ""}
-            placeholder="Concise 1-2 sentence Wirecutter-style verdict..."
+            placeholder="Concise 1–2 sentence research-led product summary..."
             className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-sm focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -726,9 +811,12 @@ export function AdminProductForm({
           <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Full Review Body (Rich Text, Inline Photos, Videos &amp; Product Links — Shown on /reviews/[slug])
           </label>
+
           <BlogRichTextEditor
             name="review_body"
-            initialHtml={normalizeInitialReviewHtml(editingProduct?.reviewBody)}
+            initialHtml={normalizeInitialReviewHtml(
+              editingProduct?.reviewBody
+            )}
             products={availableProducts}
           />
         </div>
@@ -740,6 +828,7 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Specs (key: value per line)
           </label>
+
           <textarea
             name="specs"
             rows={4}
@@ -755,11 +844,12 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Top 3 Pros (1 per line)
           </label>
+
           <textarea
             name="pros"
             rows={4}
             defaultValue={editingProduct?.prosText ?? ""}
-            placeholder="Sustains 100W laptop output&#10;Airline carry-on safe&#10;Live OLED wattage screen"
+            placeholder={"Published feature or practical advantage\nUseful compatibility detail\nNotable design consideration"}
             className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -768,11 +858,12 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Cons (1 per line)
           </label>
+
           <textarea
             name="cons"
             rows={4}
             defaultValue={editingProduct?.consText ?? ""}
-            placeholder="Bulky vertical footprint&#10;Premium price tier"
+            placeholder={"Potential limitation\nCompatibility consideration\nPrice or size trade-off"}
             className="mt-1.5 w-full rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-3 text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
           />
         </div>
@@ -784,6 +875,7 @@ export function AdminProductForm({
           <label className="block font-mono text-[11px] font-semibold uppercase text-[#52525B]">
             Persona Tags (comma-separated)
           </label>
+
           <input
             name="persona_tags"
             defaultValue={
@@ -818,15 +910,17 @@ export function AdminProductForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E4E4E7] pt-5">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#15803D]">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Saving automatically updates verified_at timestamp
-        </span>
+      <div className="flex flex-col gap-3 border-t border-[#E4E4E7] pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-xl text-[11px] leading-relaxed text-[#71717A]">
+          Community ratings and review counts are calculated automatically
+          from approved AmongPicks user reviews. Editing product content does
+          not change those figures.
+        </p>
+
         <button
           type="submit"
           disabled={isAnyUploadActive}
-          className="btn-international px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
+          className="btn-international shrink-0 px-6 py-2.5 text-xs font-semibold disabled:opacity-50"
         >
           {isUpdatingExisting ? "Update Product" : "Publish Product"}
         </button>
