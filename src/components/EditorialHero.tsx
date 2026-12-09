@@ -38,6 +38,57 @@ const PERSONAS: {
   { id: "travel-edc", label: "Travel & Daily Carry", icon: Plane },
 ];
 
+function getCommunityRating(product: Product): number | null {
+  const rating = product.reviewStats?.averageRating;
+  const reviewCount = product.reviewStats?.reviewCount ?? 0;
+
+  if (
+    typeof rating !== "number" ||
+    !Number.isFinite(rating) ||
+    rating < 1 ||
+    rating > 5 ||
+    reviewCount < 1
+  ) {
+    return null;
+  }
+
+  return rating;
+}
+
+function getCommunityReviewCount(product: Product): number {
+  const count = product.reviewStats?.reviewCount ?? 0;
+
+  return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
+function CommunityRating({ product }: { product: Product }) {
+  const rating = getCommunityRating(product);
+  const reviewCount = getCommunityReviewCount(product);
+
+  if (rating === null || reviewCount === 0) {
+    return (
+      <span className="font-mono text-[10px] text-ink-subtle">
+        No community ratings yet
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-ink"
+      title={`AmongPicks community rating from ${reviewCount} ${
+        reviewCount === 1 ? "review" : "reviews"
+      }`}
+    >
+      <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
+      <span>{rating.toFixed(1)}</span>
+      <span className="font-normal text-ink-subtle">
+        ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
+      </span>
+    </span>
+  );
+}
+
 export function EditorialHero({
   activePersona,
   onSelectPersona,
@@ -48,9 +99,25 @@ export function EditorialHero({
 
   // Only use products supplied by the live catalogue.
   // Never substitute hardcoded seed products when the catalogue is empty.
+  //
+  // Featured products appear first. Products with actual approved
+  // community ratings are then prioritized over unrated products.
   const sortedShowcase = [...featuredProducts].sort((a, b) => {
-    if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
-    return b.rating - a.rating;
+    if (a.isFeatured !== b.isFeatured) {
+      return a.isFeatured ? -1 : 1;
+    }
+
+    const aRating = getCommunityRating(a);
+    const bRating = getCommunityRating(b);
+
+    if (aRating !== null && bRating === null) return -1;
+    if (aRating === null && bRating !== null) return 1;
+
+    if (aRating !== null && bRating !== null && aRating !== bRating) {
+      return bRating - aRating;
+    }
+
+    return getCommunityReviewCount(b) - getCommunityReviewCount(a);
   });
 
   const spotlight = sortedShowcase[0];
@@ -174,15 +241,12 @@ export function EditorialHero({
                     <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-12">
                       <div className="flex flex-col justify-between sm:col-span-7">
                         <div>
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-white">
                               {spotlight.verdictBadge ?? "Featured Pick"}
                             </span>
 
-                            <span className="inline-flex items-center gap-0.5 font-mono text-xs font-semibold text-ink">
-                              <Star className="h-3.5 w-3.5 fill-[#EA580C] text-[#EA580C]" />
-                              {spotlight.rating.toFixed(1)}
-                            </span>
+                            <CommunityRating product={spotlight} />
                           </div>
 
                           <h2 className="mt-2.5 font-display text-lg font-bold leading-snug text-ink">
@@ -285,13 +349,10 @@ export function EditorialHero({
                               </p>
                             )}
 
-                            <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-ink-subtle">
-                              <span className="inline-flex items-center gap-0.5 font-semibold text-ink">
-                                <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
-                                {item.rating.toFixed(1)}
-                              </span>
+                            <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 font-mono text-[10px] text-ink-subtle">
+                              <CommunityRating product={item} />
 
-                              <span className="inline-flex items-center gap-0.5 text-ink group-hover:text-accent">
+                              <span className="inline-flex shrink-0 items-center gap-0.5 text-ink group-hover:text-accent">
                                 <span>Explore</span>
                                 <ArrowRight className="h-2.5 w-2.5" />
                               </span>
