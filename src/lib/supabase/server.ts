@@ -1,6 +1,4 @@
 
-// File: src/lib/supabase/server.ts
-
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -345,6 +343,40 @@ export async function getPublishedProducts(): Promise<Product[]> {
 
     return [];
   }
+}
+
+/**
+ * Strict catalogue retrieval for server workflows that must distinguish
+ * an empty catalogue from a Supabase configuration or database failure.
+ */
+export async function getPublishedProductsStrict(): Promise<Product[]> {
+  const supabase = createSupabasePublicClient();
+
+  if (!supabase) {
+    throw new Error("Supabase product catalogue is not configured.");
+  }
+
+  const { data, error } = await supabase
+    .from("products")
+    .select("*")
+    .eq("is_published", true)
+    .order("is_featured", { ascending: false })
+    .order("rating", { ascending: false });
+
+  if (error) {
+    console.error(
+      "[Supabase] getPublishedProductsStrict:",
+      error.message
+    );
+
+    throw new Error(
+      "Unable to retrieve the published product catalogue."
+    );
+  }
+
+  return ((data ?? []) as ProductRow[]).map(
+    mapProductRowToProduct
+  );
 }
 
 export async function getProductsByCategory(
