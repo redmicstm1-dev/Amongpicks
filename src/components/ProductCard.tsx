@@ -1,4 +1,4 @@
-// File: src/components/ProductCard.tsx
+
 "use client";
 
 import { useState } from "react";
@@ -67,12 +67,14 @@ export function ProductCard({
     hasImage && !imgFailed && isOptimizedImageHost(product.imageUrl);
 
   const validRating =
+    typeof product.rating === "number" &&
     Number.isFinite(product.rating) &&
-    product.rating >= 0 &&
+    product.rating >= 1 &&
     product.rating <= 5;
 
   const validReviewCount =
-    Number.isFinite(product.reviewCount) && product.reviewCount >= 0;
+    Number.isInteger(product.reviewCount) &&
+    product.reviewCount > 0;
 
   return (
     <article
@@ -182,21 +184,28 @@ export function ProductCard({
           )}
         </Link>
 
-        {/* Product Rating and Review Count */}
-        {validRating && (
-          <div className="mb-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-muted">
+        {/* AmongPicks Community Rating */}
+        {validRating ? (
+          <div
+            className="mb-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-ink-muted"
+            aria-label={`${product.rating!.toFixed(1)} out of 5 from ${product.reviewCount} AmongPicks community reviews`}
+          >
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
 
             <span className="font-bold text-ink">
-              {product.rating.toFixed(1)}
+              {product.rating!.toFixed(1)}
             </span>
 
             {validReviewCount && (
               <span className="text-ink-subtle">
-                ({product.reviewCount.toLocaleString()} reviews)
+                ({product.reviewCount.toLocaleString()} community reviews)
               </span>
             )}
           </div>
+        ) : (
+          <p className="mb-2 font-mono text-[11px] text-ink-subtle">
+            No community ratings yet
+          </p>
         )}
 
         {/* Product Title */}
