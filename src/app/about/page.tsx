@@ -1,31 +1,31 @@
-// File: src/app/about/page.tsx
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle2,
   ExternalLink,
-  FlaskConical,
   Globe2,
   Scale,
   ShieldCheck,
-  Zap,
+  Search,
+  Lightbulb,
 } from "lucide-react";
 import { getSocialLinks, SITE_CONFIG } from "@/lib/site-config";
 import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo/jsonld";
 import { Footer } from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "About Us — Independent Gear Testing & Editorial Standards",
+  title: "About AmongPicks — Independent Product Discovery & Buying Guides",
   description:
-    "Learn how AmongPicks benchmarks power banks, GaN chargers, portable power stations, and workspace tech without sponsored fluff or biased reviews.",
+    "Discover how AmongPicks researches, compares and curates technology, power solutions, creator workspace gear and productivity products.",
   alternates: {
     canonical: "/about",
   },
   openGraph: {
-    title: "About AmongPicks — Lab-Vetted Hardware Reviews",
+    title: "About AmongPicks — Smarter Product Discovery",
     description:
-      "Our testing philosophy, editorial standards, and commitment to transparent, independent tech recommendations.",
+      "Learn about our research approach, editorial principles and commitment to transparent product recommendations.",
     type: "website",
   },
 };
@@ -69,71 +69,77 @@ export default function AboutPage() {
         <article className="rounded-2xl border border-hairline bg-white p-6 sm:p-10">
           {/* Tag & Title */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-ink uppercase">
-              <FlaskConical className="h-3.5 w-3.5 text-accent" />
-              Editorial Standards
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink">
+              <Lightbulb className="h-3.5 w-3.5 text-accent" />
+              Our Approach
             </span>
             <span className="font-mono text-xs text-ink-subtle">
-              Global Tech Marketplace
+              Independent Product Discovery
             </span>
           </div>
 
           <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-4xl">
-            We Test the Gear That Powers Your Day.
+            Better Research. Smarter Picks. More Confident Decisions.
           </h1>
 
           <p className="mt-4 text-base leading-relaxed text-ink-muted sm:text-lg">
-            AmongPicks is an independent hardware testing publication and global
-            affiliate storefront dedicated to one goal: cutting through the
-            thousands of confusing, low-quality listings online to recommend the
-            few power banks, chargers, power stations, and workspace tools that
-            actually hold up under daily use.
+            AmongPicks is an independent product discovery and recommendation
+            platform built to make choosing technology and everyday gear easier.
+            We research, compare and curate products across power solutions,
+            consumer technology, creator workspaces and productivity essentials
+            so you can spend less time navigating endless listings and more time
+            finding products that suit your needs.
           </p>
 
-          {/* Core Values Bento */}
+          {/* Core Values */}
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-hairline bg-canvas p-5">
-              <Zap className="h-5 w-5 text-accent" />
+              <Search className="h-5 w-5 text-accent" />
               <h2 className="mt-3 font-display text-sm font-bold text-ink">
-                Real-World Benchmarks
+                Research-Led Discovery
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                We measure real output wattage, multi-port power allocation, and
-                charging curve stability—not just what is printed on the box.
+                We examine published specifications, product features,
+                compatibility information and available product insights to
+                help make complex buying decisions easier to understand.
               </p>
             </div>
 
             <div className="rounded-xl border border-hairline bg-canvas p-5">
               <Scale className="h-5 w-5 text-[#15803D]" />
               <h2 className="mt-3 font-display text-sm font-bold text-ink">
-                No Sponsored Rankings
+                Balanced Recommendations
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                Brands cannot pay for higher scores, Editor&apos;s Choice badges,
-                or positive conclusions. If a product throttles or fails, we say so.
+                We aim to explain both advantages and trade-offs, helping
+                readers understand what a product offers and where it may
+                fall short of their expectations.
               </p>
             </div>
 
             <div className="rounded-xl border border-hairline bg-canvas p-5">
               <Globe2 className="h-5 w-5 text-ink" />
               <h2 className="mt-3 font-display text-sm font-bold text-ink">
-                Global Availability
+                Global Product Access
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                Our picks are selected to ensure dependable, authentic stock on
-                Amazon for creators, engineers, and travelers worldwide.
+                Our recommendations are designed for an international
+                audience, with Amazon product links where applicable.
+                Availability and purchasing options vary by region.
               </p>
             </div>
           </div>
 
-          {/* Testing Methodology Section */}
+          {/* Research Methodology */}
           <section className="mt-10 space-y-4 border-t border-hairline pt-8">
             <h2 className="font-display text-xl font-bold tracking-tight text-ink">
-              Our 4-Pillar Testing Methodology
+              How We Research and Curate Products
             </h2>
             <p className="text-sm leading-relaxed text-ink-muted">
-              Every item featured on AmongPicks passes through a structured
-              evaluation process before reaching our verified catalog:
+              Our editorial approach focuses on making product information
+              more useful, accessible and relevant. We consider several
+              factors when researching products for our catalogue and
+              buying guides:
             </p>
 
             <ul className="mt-4 space-y-3">
@@ -141,12 +147,13 @@ export default function AboutPage() {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-verified" />
                 <div>
                   <h3 className="font-display text-sm font-bold text-ink">
-                    1. Sustained Wattage &amp; Power Delivery (PD) Protocol Checks
+                    1. Specifications and Product Features
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                    We verify bidirectional USB-C PD 3.0 and PD 3.1 handshakes with
-                    MacBooks, Dell workstations, iPads, and smartphones to confirm
-                    chargers negotiate power cleanly without sudden disconnects.
+                    We examine published technical specifications, supported
+                    charging standards, power ratings, connectivity options,
+                    dimensions and other relevant features to help readers
+                    understand what a product is designed to do.
                   </p>
                 </div>
               </li>
@@ -155,12 +162,13 @@ export default function AboutPage() {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-verified" />
                 <div>
                   <h3 className="font-display text-sm font-bold text-ink">
-                    2. Heat &amp; Thermal Dissipation
+                    2. Practical Use Cases and Compatibility
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                    Gallium Nitride (GaN) and high-density battery cells are stressed
-                    at 100% capacity over extended sessions to ensure temperature
-                    sensors prevent thermal throttling or chassis deformation.
+                    We consider how products fit into everyday situations,
+                    from charging laptops and mobile devices to powering
+                    workspaces, supporting content creation and improving
+                    productivity.
                   </p>
                 </div>
               </li>
@@ -169,12 +177,12 @@ export default function AboutPage() {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-verified" />
                 <div>
                   <h3 className="font-display text-sm font-bold text-ink">
-                    3. Battery Chemistry Longevity (LiFePO4 vs. Standard L-Ion)
+                    3. Advantages, Limitations and Trade-Offs
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                    For portable power stations and emergency home backup units, we
-                    prioritize automotive-grade LiFePO4 (LFP) chemistry rated for
-                    3,000+ full charge-discharge cycles over shorter-life cells.
+                    We look beyond headline features to identify practical
+                    advantages, potential limitations and differences that
+                    matter when comparing products in the same category.
                   </p>
                 </div>
               </li>
@@ -183,42 +191,70 @@ export default function AboutPage() {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-verified" />
                 <div>
                   <h3 className="font-display text-sm font-bold text-ink">
-                    4. Airline &amp; Daily Carry Safety
+                    4. Buying Context and Product Availability
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                    We strictly audit watt-hour ratings (such as the 100Wh TSA
-                    carry-on ceiling) so frequent travelers never face airport
-                    confiscation with their gear.
+                    We consider product positioning, relevant alternatives
+                    and purchasing information to help readers make more
+                    informed choices. Retailer pricing, stock and delivery
+                    conditions can change and should be confirmed with the
+                    seller before purchase.
                   </p>
                 </div>
               </li>
             </ul>
+
+            <p className="text-xs leading-relaxed text-ink-subtle">
+              Our recommendations are research-led. Unless a specific article
+              explicitly documents hands-on testing, readers should not assume
+              that a product has been physically tested or independently
+              benchmarked by AmongPicks.
+            </p>
           </section>
 
-          {/* Amazon Associates Disclosure Block */}
+          {/* Editorial Independence */}
           <section className="mt-10 rounded-2xl border border-hairline bg-canvas p-6">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-accent" />
               <h2 className="font-display text-base font-bold text-ink">
-                Amazon Associates Affiliate Disclosure
+                Our Editorial Principles
               </h2>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              {SITE_CONFIG.amazonDisclosureFull}
+              We aim to make our product research useful, transparent and
+              reader-focused. Affiliate relationships do not change our
+              commitment to presenting relevant product information,
+              explaining trade-offs and helping readers evaluate their options.
             </p>
             <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              When you click on an Amazon link on AmongPicks and make a qualifying
-              purchase, we may earn an affiliate commission at no extra cost to
-              you. We do not accept free gear in exchange for guaranteed reviews.
+              Some links on AmongPicks are affiliate links. We may earn a
+              commission when readers make qualifying purchases through
+              those links, at no additional cost to them.
             </p>
             <div className="mt-4">
               <Link
                 href="/affiliate-disclosure"
                 className="font-mono text-xs font-semibold text-accent hover:underline"
               >
-                Read our complete compliance policy →
+                Read our complete affiliate disclosure →
               </Link>
             </div>
+          </section>
+
+          {/* Amazon Associates Disclosure */}
+          <section className="mt-6 rounded-2xl border border-hairline bg-white p-6">
+            <h2 className="font-display text-base font-bold text-ink">
+              Amazon Associates Disclosure
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+              {SITE_CONFIG.amazonDisclosureFull}
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
+              As an Amazon Associate, AmongPicks may earn from qualifying
+              purchases. Product prices, availability and delivery options
+              are determined by the retailer and may vary by marketplace
+              and location.
+            </p>
           </section>
 
           {/* Social Media Channels */}
@@ -228,8 +264,9 @@ export default function AboutPage() {
                 Follow AmongPicks Across Social Platforms
               </h2>
               <p className="mt-1 text-xs text-ink-muted">
-                Watch teardowns, setup breakdowns, and quick audio summaries on
-                our official channels:
+                Explore product discoveries, setup inspiration, useful
+                comparisons and practical technology insights on our
+                official channels.
               </p>
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -260,10 +297,10 @@ export default function AboutPage() {
           <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-hairline pt-6">
             <div>
               <p className="font-display text-sm font-bold text-ink">
-                Have a piece of gear you want us to test?
+                Have a product you think we should explore?
               </p>
               <p className="text-xs text-ink-muted">
-                Our editorial team reads all reader suggestions and inquiries.
+                We welcome product suggestions, feedback and reader inquiries.
               </p>
             </div>
             <Link
