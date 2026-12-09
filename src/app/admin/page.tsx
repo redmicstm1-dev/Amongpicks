@@ -49,7 +49,7 @@ import {
 } from "@/components/AdminProductForm";
 import type { EditorProductLinkOption } from "@/components/BlogRichTextEditor";
 import { AdminToast } from "@/components/AdminToast";
-import type { Product, ProductReviewStats, StarRating } from "@/types/product";
+import type { Product, ProductReviewStats } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -171,6 +171,7 @@ async function clearAdminSessionCookies() {
 
 async function requireAdminSession() {
   const authed = await isAdminSessionValid();
+
   if (!authed) {
     redirect("/admin?error=Session+expired.+Please+sign+in+again.");
   }
@@ -179,6 +180,7 @@ async function requireAdminSession() {
 // ============================================================================
 // PARSING & FORMATTING HELPERS
 // ============================================================================
+
 function slugify(input: string): string {
   return input
     .toLowerCase()
@@ -189,6 +191,7 @@ function slugify(input: string): string {
 
 function parseLines(raw: FormDataEntryValue | null): string[] {
   if (typeof raw !== "string") return [];
+
   return raw
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -197,6 +200,7 @@ function parseLines(raw: FormDataEntryValue | null): string[] {
 
 function parseCommaList(raw: FormDataEntryValue | null): string[] {
   if (typeof raw !== "string") return [];
+
   return raw
     .split(",")
     .map((item) => item.trim().toLowerCase())
@@ -207,6 +211,7 @@ function parseSpecsInput(
   raw: FormDataEntryValue | null
 ): Record<string, string> {
   if (typeof raw !== "string" || !raw.trim()) return {};
+
   const trimmed = raw.trim();
 
   if (trimmed.startsWith("{")) {
@@ -223,7 +228,10 @@ function parseSpecsInput(
         for (const [key, value] of Object.entries(parsed)) {
           if (value !== null && value !== undefined && String(value).trim()) {
             const cleanKey = key.trim();
-            if (cleanKey) result[cleanKey] = String(value).trim();
+
+            if (cleanKey) {
+              result[cleanKey] = String(value).trim();
+            }
           }
         }
 
@@ -238,12 +246,15 @@ function parseSpecsInput(
 
   for (const line of trimmed.split(/\r?\n/)) {
     const colonIdx = line.indexOf(":");
+
     if (colonIdx <= 0) continue;
 
     const key = line.slice(0, colonIdx).trim();
     const value = line.slice(colonIdx + 1).trim();
 
-    if (key && value) specs[key] = value;
+    if (key && value) {
+      specs[key] = value;
+    }
   }
 
   return specs;
@@ -257,6 +268,7 @@ function parseGalleryUrls(
 
   try {
     const parsed: unknown = JSON.parse(raw);
+
     if (!Array.isArray(parsed)) return [];
 
     const seen = new Set<string>([primaryUrl]);
@@ -288,6 +300,7 @@ function normalizeGalleryArray(raw: unknown): string[] {
     .map((item) => sanitizePublicHttpUrl(item))
     .filter((url): url is string => {
       if (!url || seen.has(url)) return false;
+
       seen.add(url);
       return true;
     })
@@ -308,6 +321,7 @@ function formatTimestamp(iso: string | null | undefined): string {
   if (!iso) return "—";
 
   const date = new Date(iso);
+
   if (Number.isNaN(date.getTime())) return "—";
 
   return date.toLocaleString("en-US", {
@@ -339,6 +353,7 @@ function getRatingLabel(product: Product): string {
 // ============================================================================
 // SERVER ACTIONS
 // ============================================================================
+
 async function loginAction(formData: FormData) {
   "use server";
 
@@ -347,6 +362,7 @@ async function loginAction(formData: FormData) {
 
   if (!rateCheck.allowed) {
     await clearAdminSessionCookies();
+
     redirect(
       `/admin?error=${encodeURIComponent(
         `Too many login attempts. Wait ${rateCheck.retryAfterSeconds}s and try again.`
@@ -358,6 +374,7 @@ async function loginAction(formData: FormData) {
 
   if (!configuredPassword) {
     await clearAdminSessionCookies();
+
     redirect("/admin?error=ADMIN_PASSWORD+is+not+configured+in+environment.");
   }
 
@@ -390,6 +407,7 @@ async function loginAction(formData: FormData) {
   });
 
   revalidatePath("/admin");
+
   redirect("/admin?notice=Signed+in+to+AmongPicks+CMS.");
 }
 
@@ -398,11 +416,13 @@ async function logoutAction() {
 
   await clearAdminSessionCookies();
   revalidatePath("/admin");
+
   redirect("/admin?notice=Signed+out.");
 }
 
 async function testTelemetryAction() {
   "use server";
+
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
@@ -436,6 +456,7 @@ async function testTelemetryAction() {
 
 async function saveProductAction(formData: FormData) {
   "use server";
+
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
@@ -449,12 +470,16 @@ async function saveProductAction(formData: FormData) {
   const originalSlug = String(formData.get("original_slug") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
   const rawSlug = String(formData.get("slug") ?? "").trim();
-  let slug = slugify(rawSlug || name);
+
+  // Slug is not reassigned after creation.
+  const slug = slugify(rawSlug || name);
 
   const brand = String(formData.get("brand") ?? "").trim();
   const categorySlug = String(formData.get("category_slug") ?? "").trim();
+
   const verdictBadge =
     String(formData.get("verdict_badge") ?? "").trim() || "Editor's Choice";
+
   const taglineInput = String(formData.get("tagline") ?? "").trim();
 
   const editorialSummary = String(
@@ -481,7 +506,9 @@ async function saveProductAction(formData: FormData) {
     String(formData.get("amazon_asin") ?? "").trim().toUpperCase() || null;
 
   if (amazonAsin && !/^[A-Z0-9]{10}$/.test(amazonAsin)) {
-    redirect("/admin?error=Amazon+ASIN+must+contain+exactly+10+letters+or+numbers.");
+    redirect(
+      "/admin?error=Amazon+ASIN+must+contain+exactly+10+letters+or+numbers."
+    );
   }
 
   const rawAmazonInput = String(formData.get("amazon_url") ?? "").trim();
@@ -503,6 +530,7 @@ async function saveProductAction(formData: FormData) {
   }
 
   const rawVideoInput = String(formData.get("video_url") ?? "").trim();
+
   let safeVideoUrl: string | null = null;
 
   if (rawVideoInput) {
@@ -528,7 +556,6 @@ async function saveProductAction(formData: FormData) {
   const isFeatured = formData.get("is_featured") === "on";
   const isPublished = formData.get("is_published") === "on";
 
-  // Important:
   // Ratings and review counts are not stored in the products table.
   // They come exclusively from approved AmongPicks community reviews.
   //
@@ -553,15 +580,17 @@ async function saveProductAction(formData: FormData) {
     pros:
       pros.length > 0
         ? pros
-        : ["Selected based on published specifications and product information."],
+        : [
+            "Selected based on published specifications and product information.",
+          ],
     cons,
     persona_tags: personaTags,
     is_featured: isFeatured,
     is_published: isPublished,
   };
 
-  // Check the target slug before either insert or update. A collision with
-  // another product must never silently overwrite that product.
+  // Check the target slug before either insert or update.
+  // A collision with another product must never silently overwrite it.
   const { data: slugOwner, error: slugCheckError } = await supabaseAdmin
     .from("products")
     .select("id")
@@ -570,7 +599,9 @@ async function saveProductAction(formData: FormData) {
 
   if (slugCheckError) {
     redirect(
-      `/admin?error=${encodeURIComponent(`Could not validate product slug: ${slugCheckError.message}`)}`
+      `/admin?error=${encodeURIComponent(
+        `Could not validate product slug: ${slugCheckError.message}`
+      )}`
     );
   }
 
@@ -583,7 +614,9 @@ async function saveProductAction(formData: FormData) {
 
     if (existingError) {
       redirect(
-        `/admin?error=${encodeURIComponent(`Could not find the product being edited: ${existingError.message}`)}`
+        `/admin?error=${encodeURIComponent(
+          `Could not find the product being edited: ${existingError.message}`
+        )}`
       );
     }
 
@@ -595,7 +628,9 @@ async function saveProductAction(formData: FormData) {
 
     if (slugOwner?.id && slugOwner.id !== existing.id) {
       redirect(
-        `/admin?error=${encodeURIComponent(`The slug "${slug}" is already used by another product. Choose a different slug.`)}`
+        `/admin?error=${encodeURIComponent(
+          `The slug "${slug}" is already used by another product. Choose a different slug.`
+        )}`
       );
     }
 
@@ -610,7 +645,9 @@ async function saveProductAction(formData: FormData) {
   } else {
     if (slugOwner?.id) {
       redirect(
-        `/admin?error=${encodeURIComponent(`The slug "${slug}" already exists. Change the slug before saving this product.`)}`
+        `/admin?error=${encodeURIComponent(
+          `The slug "${slug}" already exists. Change the slug before saving this product.`
+        )}`
       );
     }
 
@@ -634,12 +671,15 @@ async function saveProductAction(formData: FormData) {
   revalidatePath("/sitemap.xml");
 
   redirect(
-    `/admin?notice=${encodeURIComponent(`Saved "${name}" (${slug}) and updated live catalog.`)}`
+    `/admin?notice=${encodeURIComponent(
+      `Saved "${name}" (${slug}) and updated live catalog.`
+    )}`
   );
 }
 
 async function toggleProductFlagAction(formData: FormData) {
   "use server";
+
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
@@ -673,6 +713,7 @@ async function toggleProductFlagAction(formData: FormData) {
 
 async function reverifyProductAction(formData: FormData) {
   "use server";
+
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
@@ -707,6 +748,7 @@ async function reverifyProductAction(formData: FormData) {
 
 async function deleteProductAction(formData: FormData) {
   "use server";
+
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
@@ -746,6 +788,7 @@ async function deleteProductAction(formData: FormData) {
 // ============================================================================
 // DATA FETCHERS
 // ============================================================================
+
 async function loadAdminDashboardData() {
   const supabaseAdmin = createSupabaseAdminClient();
 
@@ -847,6 +890,7 @@ async function loadAdminDashboardData() {
 
   const products: AdminProductRecord[] = rawProducts.map((row) => {
     const product = mapProductRowToProduct(row);
+
     const reviewStats =
       reviewStatsBySlug.get(product.slug) ?? emptyReviewStats();
 
@@ -882,10 +926,12 @@ async function loadAdminDashboardData() {
 // ============================================================================
 // PAGE COMPONENT
 // ============================================================================
+
 export default async function AdminDashboardPage({
   searchParams,
 }: AdminPageProps) {
   const params = await searchParams;
+
   const configuredPassword = getConfiguredAdminPassword();
   const isAuthed = await isAdminSessionValid();
   const hasServiceRole = isSupabaseAdminConfigured();
@@ -1046,6 +1092,7 @@ export default async function AdminDashboardPage({
 
   // These breakdowns are calculated from the latest 1,000 loaded events.
   const sampledClicks = clicks.length;
+
   const amazonClicks = clicks.filter(
     (click) => click.store === "amazon"
   ).length;
