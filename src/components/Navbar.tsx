@@ -41,6 +41,26 @@ const CATEGORIES = [
   { slug: "audio-wearables", label: "Audio & Wearables" },
 ];
 
+function getCommunityRatingLabel(product: Product): string {
+  const rating = product.reviewStats?.averageRating;
+  const reviewCount = product.reviewStats?.reviewCount ?? 0;
+
+  if (
+    typeof rating !== "number" ||
+    !Number.isFinite(rating) ||
+    rating < 1 ||
+    rating > 5 ||
+    !Number.isFinite(reviewCount) ||
+    reviewCount < 1
+  ) {
+    return "No community ratings yet";
+  }
+
+  return `★ ${rating.toFixed(1)} · ${reviewCount} ${
+    reviewCount === 1 ? "review" : "reviews"
+  }`;
+}
+
 export function Navbar({
   activeCategory,
   onCategoryChange,
@@ -270,12 +290,13 @@ export function Navbar({
                             href={`/reviews/${item.slug}`}
                             className="flex items-center justify-between px-3.5 py-2.5 text-sm hover:bg-surface-subtle"
                           >
-                            <div>
+                            <div className="min-w-0">
                               <p className="font-medium text-ink">
                                 {item.title}
                               </p>
                               <p className="font-mono text-xs text-ink-subtle">
-                                {item.brand} · ★ {item.rating.toFixed(1)}
+                                {item.brand} ·{" "}
+                                {getCommunityRatingLabel(item)}
                               </p>
                             </div>
 
@@ -405,7 +426,8 @@ export function Navbar({
                               {item.title}
                             </p>
                             <p className="font-mono text-[11px] text-ink-subtle">
-                              {item.brand} · ★ {item.rating.toFixed(1)}
+                              {item.brand} ·{" "}
+                              {getCommunityRatingLabel(item)}
                             </p>
                           </div>
 
