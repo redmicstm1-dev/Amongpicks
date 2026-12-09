@@ -40,6 +40,7 @@ const SPEC_LABELS: Record<string, string> = {
 
 function formatSpecLabel(key: string): string {
   if (SPEC_LABELS[key]) return SPEC_LABELS[key];
+
   return key
     .replace(/([A-Z])/g, " $1")
     .replace(/[_-]/g, " ")
@@ -106,6 +107,7 @@ export function ComparisonDrawer({
 
   const specKeys = useMemo(() => {
     const keys = new Set<string>();
+
     items.forEach((product) => {
       if (product.specs && typeof product.specs === "object") {
         Object.entries(product.specs).forEach(([key, value]) => {
@@ -119,6 +121,7 @@ export function ComparisonDrawer({
         });
       }
     });
+
     return Array.from(keys);
   }, [items]);
 
@@ -204,6 +207,7 @@ export function ComparisonDrawer({
                         <span>Clear All</span>
                       </button>
                     )}
+
                     <button
                       type="button"
                       onClick={onClose}
@@ -242,6 +246,7 @@ export function ComparisonDrawer({
                           <th className="w-40 border-b border-hairline pb-4 pr-4 align-bottom font-mono text-xs font-semibold text-ink-subtle uppercase">
                             Attribute
                           </th>
+
                           {items.map((product) => (
                             <th
                               key={product.id}
@@ -253,6 +258,7 @@ export function ComparisonDrawer({
                                   alt={product.title}
                                   brand={product.brand}
                                 />
+
                                 <button
                                   type="button"
                                   onClick={() => onRemoveItem(product.id)}
@@ -262,9 +268,11 @@ export function ComparisonDrawer({
                                   <X className="h-3.5 w-3.5" />
                                 </button>
                               </div>
+
                               <p className="font-mono text-[11px] text-accent uppercase">
                                 {product.verdictBadge || product.brand}
                               </p>
+
                               <Link
                                 href={`/reviews/${encodeURIComponent(product.slug)}`}
                                 onClick={onClose}
@@ -283,33 +291,38 @@ export function ComparisonDrawer({
                           <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
                             Community Rating
                           </td>
-                          {items.map((product) => {
-                            const validRating =
-                              typeof product.rating === "number" &&
-                              Number.isFinite(product.rating) &&
-                              product.rating >= 1 &&
-                              product.rating <= 5;
 
-                            const validReviewCount =
-                              Number.isInteger(product.reviewCount) &&
-                              product.reviewCount > 0;
+                          {items.map((product) => {
+                            const averageRating =
+                              product.reviewStats.averageRating;
+                            const reviewCount =
+                              product.reviewStats.reviewCount;
+
+                            const hasCommunityRating =
+                              typeof averageRating === "number" &&
+                              Number.isFinite(averageRating) &&
+                              averageRating >= 1 &&
+                              averageRating <= 5 &&
+                              Number.isInteger(reviewCount) &&
+                              reviewCount > 0;
 
                             return (
                               <td
                                 key={product.id}
                                 className="px-4 py-3.5 font-mono text-xs"
                               >
-                                {validRating ? (
+                                {hasCommunityRating ? (
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+
                                     <span className="font-bold text-ink">
-                                      {product.rating.toFixed(1)}
+                                      {averageRating.toFixed(1)}
                                     </span>
-                                    {validReviewCount && (
-                                      <span className="text-ink-subtle">
-                                        ({product.reviewCount.toLocaleString()} reviews)
-                                      </span>
-                                    )}
+
+                                    <span className="text-ink-subtle">
+                                      ({reviewCount.toLocaleString()}{" "}
+                                      {reviewCount === 1 ? "review" : "reviews"})
+                                    </span>
                                   </div>
                                 ) : (
                                   <span className="text-ink-subtle">
@@ -327,6 +340,7 @@ export function ComparisonDrawer({
                             <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
                               {formatSpecLabel(specKey)}
                             </td>
+
                             {items.map((product) => (
                               <td
                                 key={product.id}
@@ -345,6 +359,7 @@ export function ComparisonDrawer({
                           <td className="py-3.5 pr-4 align-top font-mono text-xs font-medium text-ink-muted">
                             Why Buy
                           </td>
+
                           {items.map((product) => (
                             <td
                               key={product.id}
@@ -374,6 +389,7 @@ export function ComparisonDrawer({
                           <td className="py-3.5 pr-4 align-top font-mono text-xs font-medium text-ink-muted">
                             Trade-Off
                           </td>
+
                           {items.map((product) => {
                             const consList = Array.isArray(product.cons)
                               ? product.cons.filter(Boolean)
@@ -404,6 +420,7 @@ export function ComparisonDrawer({
                           <td className="py-4 pr-4 align-top font-mono text-xs font-medium text-ink-muted">
                             Buy Direct
                           </td>
+
                           {items.map((product) => {
                             const slug = encodeURIComponent(product.slug);
 
