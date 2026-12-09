@@ -104,6 +104,15 @@ function FeaturedProductBuyCard({
   product: Product;
 }) {
   const encodedSlug = encodeURIComponent(product.slug);
+  const averageRating = product.reviewStats.averageRating;
+  const reviewCount = product.reviewStats.reviewCount;
+
+  const hasCommunityRating =
+    typeof averageRating === "number" &&
+    Number.isFinite(averageRating) &&
+    averageRating >= 1 &&
+    averageRating <= 5 &&
+    reviewCount > 0;
 
   return (
     <div className="rounded-xl border border-[#E4E4E7] bg-white p-4 transition-colors hover:border-[#D4D4D8]">
@@ -129,13 +138,24 @@ function FeaturedProductBuyCard({
               </span>
             )}
 
-            <span
-              title="AmongPicks editorial rating"
-              className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-[#18181B]"
-            >
-              <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
-              {product.rating.toFixed(1)}
-            </span>
+            {hasCommunityRating ? (
+              <span
+                title={`${reviewCount} AmongPicks community ${
+                  reviewCount === 1 ? "review" : "reviews"
+                }`}
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#18181B]"
+              >
+                <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
+                {averageRating.toFixed(1)}
+                <span className="font-normal text-[#71717A]">
+                  ({reviewCount})
+                </span>
+              </span>
+            ) : (
+              <span className="font-mono text-[10px] text-[#71717A]">
+                No community ratings yet
+              </span>
+            )}
           </div>
 
           <Link
@@ -155,17 +175,19 @@ function FeaturedProductBuyCard({
         </div>
       </div>
 
-      <div className="mt-3">
-        <a
-          href={`/go/${encodedSlug}?store=amazon&src=article`}
-          target="_blank"
-          rel={AFFILIATE_REL}
-          className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-        >
-          <span>View on Amazon</span>
-          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-        </a>
-      </div>
+      {product.hasAmazon && (
+        <div className="mt-3">
+          <a
+            href={`/go/${encodedSlug}?store=amazon&src=article`}
+            target="_blank"
+            rel={AFFILIATE_REL}
+            className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+          >
+            <span>View on Amazon</span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }
@@ -204,7 +226,7 @@ export default async function BlogPostPage({
     post.contentHtml
   );
 
-  // Amazon-only catalog: only products with an Amazon link can be featured.
+  // Only products with an Amazon destination can appear in the gear section.
   const amazonProducts = allProducts.filter(
     (product) => product.hasAmazon
   );
@@ -292,7 +314,6 @@ export default async function BlogPostPage({
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
-        {/* Affiliate disclosure: placed above all content and affiliate links */}
         <div
           role="note"
           className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 py-2.5 text-xs text-[#52525B]"
