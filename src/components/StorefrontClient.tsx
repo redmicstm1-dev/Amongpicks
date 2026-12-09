@@ -1,6 +1,4 @@
 
-// File: src/components/StorefrontClient.tsx
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -31,7 +29,6 @@ export interface InitialStorefrontFilters {
   query?: string;
   category?: string;
   persona?: PersonaTag;
-  minRating45?: boolean;
   badge?: BadgeFilter;
   sortBy?: SortOption;
   favoritesOnly?: boolean;
@@ -88,10 +85,6 @@ export function StorefrontClient({
 
   const [searchQuery, setSearchQuery] = useState<string>(
     initialFilters?.query || ""
-  );
-
-  const [minRating45, setMinRating45] = useState<boolean>(
-    Boolean(initialFilters?.minRating45)
   );
 
   const [badgeFilter, setBadgeFilter] = useState<BadgeFilter>(
@@ -175,10 +168,6 @@ export function StorefrontClient({
         params.set("persona", activePersona);
       }
 
-      if (minRating45) {
-        params.set("rating", "45");
-      }
-
       if (badgeFilter !== "all") {
         params.set("badge", badgeFilter);
       }
@@ -207,7 +196,6 @@ export function StorefrontClient({
     searchQuery,
     activeCategory,
     activePersona,
-    minRating45,
     badgeFilter,
     favoritesOnly,
     sortBy,
@@ -307,11 +295,6 @@ export function StorefrontClient({
         return false;
       }
 
-      // Minimum rating filter
-      if (minRating45 && (product.rating ?? 0) < 4.5) {
-        return false;
-      }
-
       // Editorial badge filter
       if (
         badgeFilter !== "all" &&
@@ -370,7 +353,6 @@ export function StorefrontClient({
     activeCategory,
     activePersona,
     searchQuery,
-    minRating45,
     badgeFilter,
     sortBy,
   ]);
@@ -380,7 +362,6 @@ export function StorefrontClient({
     activeCategory !== "all" ||
     activePersona !== "all" ||
     searchQuery.trim() !== "" ||
-    minRating45 ||
     badgeFilter !== "all" ||
     favoritesOnly;
 
@@ -389,7 +370,6 @@ export function StorefrontClient({
     setActiveCategory("all");
     setActivePersona("all");
     setSearchQuery("");
-    setMinRating45(false);
     setBadgeFilter("all");
     setFavoritesOnly(false);
     setSortBy("featured");
@@ -423,10 +403,6 @@ export function StorefrontClient({
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-16 sm:px-6 sm:pb-14 lg:px-8">
         <SmartFilterBar
-          minRating45={minRating45}
-          onToggleMinRating45={() =>
-            setMinRating45((previous) => !previous)
-          }
           badgeFilter={badgeFilter}
           onBadgeFilterChange={setBadgeFilter}
           sortBy={sortBy}
