@@ -1,3 +1,4 @@
+
 // File: src/app/admin/page.tsx
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -48,7 +49,7 @@ import {
 } from "@/components/AdminProductForm";
 import type { EditorProductLinkOption } from "@/components/BlogRichTextEditor";
 import { AdminToast } from "@/components/AdminToast";
-import type { Product } from "@/types/product";
+import type { Product, ProductReviewStats, StarRating } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -83,12 +84,66 @@ interface ClickRow {
   clicked_at: string;
 }
 
+interface ReviewStatsRow {
+  product_slug: string;
+  average_rating: number | string | null;
+  review_count: number | string | null;
+  rating_1_count: number | string | null;
+  rating_2_count: number | string | null;
+  rating_3_count: number | string | null;
+  rating_4_count: number | string | null;
+  rating_5_count: number | string | null;
+}
+
 interface AdminProductRecord extends Product {
   isPublished: boolean;
   tagline: string;
   reviewBody: string;
   galleryUrls: string[];
   videoUrl?: string;
+}
+
+function emptyReviewStats(): ProductReviewStats {
+  return {
+    averageRating: null,
+    reviewCount: 0,
+    ratingDistribution: {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+    },
+  };
+}
+
+function toNonNegativeInteger(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
+}
+
+function mapReviewStats(row?: ReviewStatsRow): ProductReviewStats {
+  if (!row) return emptyReviewStats();
+
+  const average = Number(row.average_rating);
+  const reviewCount = toNonNegativeInteger(row.review_count);
+
+  const averageRating =
+    reviewCount > 0 && Number.isFinite(average) && average >= 1 && average <= 5
+      ? Number(average.toFixed(2))
+      : null;
+
+  return {
+    averageRating,
+    reviewCount,
+    ratingDistribution: {
+      1: toNonNegativeInteger(row.rating_1_count),
+      2: toNonNegativeInteger(row.rating_2_count),
+      3: toNonNegativeInteger(row.rating_3_count),
+      4: toNonNegativeInteger(row.rating_4_count),
+      5: toNonNegativeInteger(row.rating_5_count),
+    },
+  };
 }
 
 async function clearAdminSessionCookies() {
@@ -156,29 +211,41 @@ function parseSpecsInput(
 
   if (trimmed.startsWith("{")) {
     try {
-      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-      const result: Record<string, string> = {};
-      for (const [k, v] of Object.entries(parsed)) {
-        if (v !== null && v !== undefined && String(v).trim()) {
-          result[k.trim()] = String(v).trim();
+      const parsed: unknown = JSON.parse(trimmed);
+
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        !Array.isArray(parsed)
+      ) {
+        const result: Record<string, string> = {};
+
+        for (const [key, value] of Object.entries(parsed)) {
+          if (value !== null && value !== undefined && String(value).trim()) {
+            const cleanKey = key.trim();
+            if (cleanKey) result[cleanKey] = String(value).trim();
+          }
         }
+
+        return result;
       }
-      return result;
     } catch {
-      // Fall through to line-based parsing
+      // Fall through to line-based parsing.
     }
   }
 
   const specs: Record<string, string> = {};
+
   for (const line of trimmed.split(/\r?\n/)) {
     const colonIdx = line.indexOf(":");
     if (colonIdx <= 0) continue;
+
     const key = line.slice(0, colonIdx).trim();
-    const val = line.slice(colonIdx + 1).trim();
-    if (key && val) {
-      specs[key] = val;
-    }
+    const value = line.slice(colonIdx + 1).trim();
+
+    if (key && value) specs[key] = value;
   }
+
   return specs;
 }
 
@@ -189,7 +256,7 @@ function parseGalleryUrls(
   if (typeof raw !== "string" || !raw.trim()) return [];
 
   try {
-    const parsed = JSON.parse(raw) as unknown;
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
 
     const seen = new Set<string>([primaryUrl]);
@@ -197,11 +264,15 @@ function parseGalleryUrls(
 
     for (const item of parsed) {
       const safeUrl = sanitizePublicHttpUrl(item);
+
       if (safeUrl && !seen.has(safeUrl)) {
         seen.add(safeUrl);
         cleaned.push(safeUrl);
       }
+
+      if (cleaned.length >= 20) break;
     }
+
     return cleaned;
   } catch {
     return [];
@@ -210,9 +281,17 @@ function parseGalleryUrls(
 
 function normalizeGalleryArray(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
+
+  const seen = new Set<string>();
+
   return raw
     .map((item) => sanitizePublicHttpUrl(item))
-    .filter((u): u is string => Boolean(u));
+    .filter((url): url is string => {
+      if (!url || seen.has(url)) return false;
+      seen.add(url);
+      return true;
+    })
+    .slice(0, 20);
 }
 
 function formatSpecsForTextarea(specs: Product["specs"]): string {
@@ -221,13 +300,16 @@ function formatSpecsForTextarea(specs: Product["specs"]): string {
       (entry): entry is [string, string] =>
         typeof entry[1] === "string" && entry[1].trim().length > 0
     )
-    .map(([k, v]) => `${k}: ${v}`)
+    .map(([key, value]) => `${key}: ${value}`)
     .join("\n");
 }
 
-function formatTimestamp(iso: string): string {
+function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
+
   return date.toLocaleString("en-US", {
     month: "short",
     day: "numeric",
@@ -235,6 +317,23 @@ function formatTimestamp(iso: string): string {
     minute: "2-digit",
     timeZone: "UTC",
   });
+}
+
+function getRatingLabel(product: Product): string {
+  const rating = product.reviewStats.averageRating;
+  const count = product.reviewStats.reviewCount;
+
+  if (
+    typeof rating !== "number" ||
+    !Number.isFinite(rating) ||
+    rating < 1 ||
+    rating > 5 ||
+    count < 1
+  ) {
+    return "No reviews";
+  }
+
+  return `★ ${rating.toFixed(1)} · ${count.toLocaleString()}`;
 }
 
 // ============================================================================
@@ -245,6 +344,7 @@ async function loginAction(formData: FormData) {
 
   const rateKey = await getHashedClientKey("admin-login");
   const rateCheck = checkRateLimit(rateKey, 6, 10 * 60 * 1000);
+
   if (!rateCheck.allowed) {
     await clearAdminSessionCookies();
     redirect(
@@ -255,12 +355,15 @@ async function loginAction(formData: FormData) {
   }
 
   const configuredPassword = getConfiguredAdminPassword();
+
   if (!configuredPassword) {
     await clearAdminSessionCookies();
     redirect("/admin?error=ADMIN_PASSWORD+is+not+configured+in+environment.");
   }
 
-  const submitted = String(formData.get("password") ?? "").trim();
+  // Do not trim passwords: whitespace may be part of a valid password.
+  const submitted = String(formData.get("password") ?? "");
+
   if (!submitted || !safeEqualStrings(submitted, configuredPassword)) {
     await clearAdminSessionCookies();
     redirect("/admin?error=Invalid+admin+password.");
@@ -303,6 +406,7 @@ async function testTelemetryAction() {
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) {
     redirect(
       "/admin?error=Cannot+test+telemetry:+SUPABASE_SERVICE_ROLE_KEY+is+missing."
@@ -335,6 +439,7 @@ async function saveProductAction(formData: FormData) {
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) {
     redirect(
       "/admin?error=SUPABASE_SERVICE_ROLE_KEY+is+required+for+CMS+writes."
@@ -351,27 +456,41 @@ async function saveProductAction(formData: FormData) {
   const verdictBadge =
     String(formData.get("verdict_badge") ?? "").trim() || "Editor's Choice";
   const taglineInput = String(formData.get("tagline") ?? "").trim();
+
   const editorialSummary = String(
     formData.get("editorial_summary") ?? ""
   ).trim();
-  const rawReviewBodyInput = String(formData.get("review_body") ?? "").trim();
+
+  const rawReviewBodyInput = String(
+    formData.get("review_body") ?? ""
+  ).trim();
+
   const sanitizedReviewBody = rawReviewBodyInput
     ? sanitizeRichBlogHtml(rawReviewBodyInput)
     : "";
 
   const imageUrl = sanitizePublicHttpUrl(formData.get("image_url"));
+
   if (!slug || !name || !brand || !categorySlug || !imageUrl) {
     redirect(
       "/admin?error=Valid+Title,+Brand,+Category,+and+http(s)+Primary+Image+are+required."
     );
   }
 
-  const amazonAsin = String(formData.get("amazon_asin") ?? "").trim() || null;
+  const amazonAsin =
+    String(formData.get("amazon_asin") ?? "").trim().toUpperCase() || null;
+
+  if (amazonAsin && !/^[A-Z0-9]{10}$/.test(amazonAsin)) {
+    redirect("/admin?error=Amazon+ASIN+must+contain+exactly+10+letters+or+numbers.");
+  }
+
   const rawAmazonInput = String(formData.get("amazon_url") ?? "").trim();
 
   let amazonUrl: string | null = null;
+
   if (rawAmazonInput) {
     amazonUrl = sanitizePublicHttpUrl(rawAmazonInput);
+
     if (!amazonUrl) {
       redirect("/admin?error=Amazon+URL+must+be+a+valid+http(s)+URL.");
     }
@@ -385,8 +504,10 @@ async function saveProductAction(formData: FormData) {
 
   const rawVideoInput = String(formData.get("video_url") ?? "").trim();
   let safeVideoUrl: string | null = null;
+
   if (rawVideoInput) {
     safeVideoUrl = sanitizeOptionalVideoUrl(rawVideoInput);
+
     if (!safeVideoUrl) {
       redirect(
         "/admin?error=Invalid+video+URL.+Use+a+YouTube/Shorts+link,+uploaded+video,+or+direct+.mp4/.webm/.mov+URL."
@@ -394,17 +515,10 @@ async function saveProductAction(formData: FormData) {
     }
   }
 
-  const galleryUrls = parseGalleryUrls(formData.get("gallery_urls"), imageUrl);
-
-  const ratingNum = Number(formData.get("rating") ?? 4.7);
-  const rating = Number.isFinite(ratingNum)
-    ? Math.min(5, Math.max(0, Number(ratingNum.toFixed(2))))
-    : 4.7;
-
-  const reviewCountNum = Number(formData.get("review_count") ?? 0);
-  const reviewCount = Number.isFinite(reviewCountNum)
-    ? Math.max(0, Math.trunc(reviewCountNum))
-    : 0;
+  const galleryUrls = parseGalleryUrls(
+    formData.get("gallery_urls"),
+    imageUrl
+  );
 
   const pros = parseLines(formData.get("pros"));
   const cons = parseLines(formData.get("cons"));
@@ -414,6 +528,12 @@ async function saveProductAction(formData: FormData) {
   const isFeatured = formData.get("is_featured") === "on";
   const isPublished = formData.get("is_published") === "on";
 
+  // Important:
+  // Ratings and review counts are not stored in the products table.
+  // They come exclusively from approved AmongPicks community reviews.
+  //
+  // verified_at is deliberately omitted. Normal content edits must not
+  // refresh the product information check date.
   const basePayload = {
     slug,
     name,
@@ -426,8 +546,6 @@ async function saveProductAction(formData: FormData) {
     image_url: imageUrl,
     gallery_urls: galleryUrls,
     video_url: safeVideoUrl,
-    rating,
-    review_count: reviewCount,
     amazon_asin: amazonAsin,
     amazon_url: amazonUrl,
     available_global: true,
@@ -435,50 +553,71 @@ async function saveProductAction(formData: FormData) {
     pros:
       pros.length > 0
         ? pros
-        : ["Curated performance and verified Amazon availability"],
+        : ["Selected based on published specifications and product information."],
     cons,
     persona_tags: personaTags,
     is_featured: isFeatured,
     is_published: isPublished,
-    verified_at: new Date().toISOString(),
   };
 
+  // Check the target slug before either insert or update. A collision with
+  // another product must never silently overwrite that product.
+  const { data: slugOwner, error: slugCheckError } = await supabaseAdmin
+    .from("products")
+    .select("id")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  if (slugCheckError) {
+    redirect(
+      `/admin?error=${encodeURIComponent(`Could not validate product slug: ${slugCheckError.message}`)}`
+    );
+  }
+
   if (originalSlug) {
-    const { data: existing } = await supabaseAdmin
+    const { data: existing, error: existingError } = await supabaseAdmin
       .from("products")
       .select("id")
       .eq("slug", originalSlug)
       .maybeSingle();
 
-    if (existing?.id) {
-      const { error } = await supabaseAdmin
-        .from("products")
-        .update(basePayload)
-        .eq("id", existing.id);
-
-      if (error) {
-        redirect(`/admin?error=${encodeURIComponent(error.message)}`);
-      }
-    } else {
-      const { error } = await supabaseAdmin.from("products").insert(basePayload);
-      if (error) {
-        redirect(`/admin?error=${encodeURIComponent(error.message)}`);
-      }
+    if (existingError) {
+      redirect(
+        `/admin?error=${encodeURIComponent(`Could not find the product being edited: ${existingError.message}`)}`
+      );
     }
-  } else {
-    const { data: collision } = await supabaseAdmin
-      .from("products")
-      .select("id")
-      .eq("slug", slug)
-      .maybeSingle();
 
-    if (collision?.id) {
-      slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+    if (!existing?.id) {
+      redirect(
+        "/admin?error=The+product+being+edited+could+not+be+found.+Refresh+the+dashboard+and+try+again."
+      );
+    }
+
+    if (slugOwner?.id && slugOwner.id !== existing.id) {
+      redirect(
+        `/admin?error=${encodeURIComponent(`The slug "${slug}" is already used by another product. Choose a different slug.`)}`
+      );
     }
 
     const { error } = await supabaseAdmin
       .from("products")
-      .insert({ ...basePayload, slug });
+      .update(basePayload)
+      .eq("id", existing.id);
+
+    if (error) {
+      redirect(`/admin?error=${encodeURIComponent(error.message)}`);
+    }
+  } else {
+    if (slugOwner?.id) {
+      redirect(
+        `/admin?error=${encodeURIComponent(`The slug "${slug}" already exists. Change the slug before saving this product.`)}`
+      );
+    }
+
+    const { error } = await supabaseAdmin
+      .from("products")
+      .insert(basePayload);
+
     if (error) {
       redirect(`/admin?error=${encodeURIComponent(error.message)}`);
     }
@@ -486,9 +625,11 @@ async function saveProductAction(formData: FormData) {
 
   revalidatePath("/");
   revalidatePath(`/reviews/${slug}`);
+
   if (originalSlug && originalSlug !== slug) {
     revalidatePath(`/reviews/${originalSlug}`);
   }
+
   revalidatePath(`/best/${categorySlug}`);
   revalidatePath("/sitemap.xml");
 
@@ -502,6 +643,7 @@ async function toggleProductFlagAction(formData: FormData) {
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) {
     redirect("/admin?error=SUPABASE_SERVICE_ROLE_KEY+missing.");
   }
@@ -525,6 +667,7 @@ async function toggleProductFlagAction(formData: FormData) {
 
   revalidatePath("/");
   revalidatePath("/sitemap.xml");
+
   redirect("/admin?notice=Product+status+updated.");
 }
 
@@ -533,16 +676,19 @@ async function reverifyProductAction(formData: FormData) {
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) {
     redirect("/admin?error=SUPABASE_SERVICE_ROLE_KEY+missing.");
   }
 
   const id = String(formData.get("id") ?? "").trim();
   const slug = String(formData.get("slug") ?? "").trim();
+
   if (!id) {
     redirect("/admin?error=Missing+product+ID.");
   }
 
+  // This timestamp changes only when the admin explicitly performs this action.
   const { error } = await supabaseAdmin
     .from("products")
     .update({ verified_at: new Date().toISOString() })
@@ -554,8 +700,9 @@ async function reverifyProductAction(formData: FormData) {
 
   revalidatePath("/");
   if (slug) revalidatePath(`/reviews/${slug}`);
+  revalidatePath("/admin");
 
-  redirect("/admin?notice=Verification+timestamp+refreshed+to+today.");
+  redirect("/admin?notice=Product+information+check+date+updated.");
 }
 
 async function deleteProductAction(formData: FormData) {
@@ -563,12 +710,14 @@ async function deleteProductAction(formData: FormData) {
   await requireAdminSession();
 
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) {
     redirect("/admin?error=SUPABASE_SERVICE_ROLE_KEY+missing.");
   }
 
   const slug = String(formData.get("slug") ?? "").trim();
   const categorySlug = String(formData.get("category_slug") ?? "").trim();
+
   if (!slug) {
     redirect("/admin?error=Missing+product+slug.");
   }
@@ -584,7 +733,11 @@ async function deleteProductAction(formData: FormData) {
 
   revalidatePath("/");
   revalidatePath(`/reviews/${slug}`);
-  if (categorySlug) revalidatePath(`/best/${categorySlug}`);
+
+  if (categorySlug) {
+    revalidatePath(`/best/${categorySlug}`);
+  }
+
   revalidatePath("/sitemap.xml");
 
   redirect(`/admin?notice=${encodeURIComponent(`Deleted "${slug}".`)}`);
@@ -595,34 +748,92 @@ async function deleteProductAction(formData: FormData) {
 // ============================================================================
 async function loadAdminDashboardData() {
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) {
     return {
       products: [] as AdminProductRecord[],
       clicks: [] as ClickRow[],
       totalClickCount: 0,
+      clicksLast24h: 0,
       productsError: "SUPABASE_SERVICE_ROLE_KEY is not configured.",
       clicksError: "SUPABASE_SERVICE_ROLE_KEY is not configured.",
+      reviewStatsError: "SUPABASE_SERVICE_ROLE_KEY is not configured.",
     };
   }
 
-  const [productsRes, clicksRes] = await Promise.all([
+  const last24hIso = new Date(
+    Date.now() - 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const [
+    productsRes,
+    clicksRes,
+    clicksLast24hRes,
+    reviewStatsRes,
+  ] = await Promise.all([
     supabaseAdmin
       .from("products")
       .select("*")
       .order("is_featured", { ascending: false })
       .order("updated_at", { ascending: false }),
+
     supabaseAdmin
       .from("click_analytics")
       .select("*", { count: "exact" })
       .order("clicked_at", { ascending: false })
       .limit(1000),
+
+    supabaseAdmin
+      .from("click_analytics")
+      .select("id", { count: "exact", head: true })
+      .gte("clicked_at", last24hIso),
+
+    supabaseAdmin.rpc("get_product_review_stats", {
+      p_product_slug: null,
+    }),
   ]);
 
   if (productsRes.error) {
-    console.error("[Admin] products query error:", productsRes.error.message);
+    console.error(
+      "[Admin] products query error:",
+      productsRes.error.message
+    );
   }
+
   if (clicksRes.error) {
-    console.error("[Admin] click_analytics query error:", clicksRes.error.message);
+    console.error(
+      "[Admin] click_analytics query error:",
+      clicksRes.error.message
+    );
+  }
+
+  if (clicksLast24hRes.error) {
+    console.error(
+      "[Admin] last-24-hour click count error:",
+      clicksLast24hRes.error.message
+    );
+  }
+
+  if (reviewStatsRes.error) {
+    console.error(
+      "[Admin] community review statistics error:",
+      reviewStatsRes.error.message
+    );
+  }
+
+  const reviewStatsBySlug = new Map<string, ProductReviewStats>();
+
+  if (!reviewStatsRes.error && Array.isArray(reviewStatsRes.data)) {
+    for (const rawRow of reviewStatsRes.data) {
+      const row = rawRow as ReviewStatsRow;
+
+      if (typeof row.product_slug !== "string") continue;
+
+      reviewStatsBySlug.set(
+        row.product_slug,
+        mapReviewStats(row)
+      );
+    }
   }
 
   const rawProducts = (productsRes.data ?? []) as Array<
@@ -634,14 +845,23 @@ async function loadAdminDashboardData() {
     }
   >;
 
-  const products: AdminProductRecord[] = rawProducts.map((row) => ({
-    ...mapProductRowToProduct(row),
-    isPublished: Boolean(row.is_published),
-    tagline: row.tagline ?? "",
-    reviewBody: row.review_body ?? "",
-    galleryUrls: normalizeGalleryArray(row.gallery_urls),
-    videoUrl: sanitizeOptionalVideoUrl(row.video_url) ?? undefined,
-  }));
+  const products: AdminProductRecord[] = rawProducts.map((row) => {
+    const product = mapProductRowToProduct(row);
+    const reviewStats =
+      reviewStatsBySlug.get(product.slug) ?? emptyReviewStats();
+
+    return {
+      ...product,
+      rating: reviewStats.averageRating,
+      reviewCount: reviewStats.reviewCount,
+      reviewStats,
+      isPublished: Boolean(row.is_published),
+      tagline: row.tagline ?? "",
+      reviewBody: row.review_body ?? "",
+      galleryUrls: normalizeGalleryArray(row.gallery_urls),
+      videoUrl: sanitizeOptionalVideoUrl(row.video_url) ?? undefined,
+    };
+  });
 
   const clicks = (clicksRes.data ?? []) as ClickRow[];
 
@@ -649,8 +869,13 @@ async function loadAdminDashboardData() {
     products,
     clicks,
     totalClickCount: clicksRes.count ?? clicks.length,
+    clicksLast24h: clicksLast24hRes.count ?? 0,
     productsError: productsRes.error?.message ?? null,
-    clicksError: clicksRes.error?.message ?? null,
+    clicksError:
+      clicksRes.error?.message ??
+      clicksLast24hRes.error?.message ??
+      null,
+    reviewStatsError: reviewStatsRes.error?.message ?? null,
   };
 }
 
@@ -664,6 +889,7 @@ export default async function AdminDashboardPage({
   const configuredPassword = getConfiguredAdminPassword();
   const isAuthed = await isAdminSessionValid();
   const hasServiceRole = isSupabaseAdminConfigured();
+
   const hasAmazonTag = Boolean(
     process.env.AMAZON_ASSOCIATE_TAG?.trim() &&
       !process.env.AMAZON_ASSOCIATE_TAG.includes("your-")
@@ -688,6 +914,7 @@ export default async function AdminDashboardPage({
             >
               Among<span className="text-[#EA580C]">Picks</span>
             </Link>
+
             <span className="inline-flex items-center gap-1 rounded border border-[#E4E4E7] bg-[#F4F4F5] px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
               <Lock className="h-3 w-3" />
               Admin
@@ -697,6 +924,7 @@ export default async function AdminDashboardPage({
           <h1 className="mt-5 font-display text-xl font-bold text-[#18181B]">
             Internal CMS &amp; Click Telemetry
           </h1>
+
           <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
             Sign in to manage global Amazon product picks, editorial blog
             guides, and outbound CTR telemetry.
@@ -722,6 +950,7 @@ export default async function AdminDashboardPage({
                 >
                   Admin Password
                 </label>
+
                 <input
                   id="admin-password"
                   name="password"
@@ -757,20 +986,28 @@ export default async function AdminDashboardPage({
     );
   }
 
-  const { products, clicks, totalClickCount, productsError, clicksError } =
-    await loadAdminDashboardData();
+  const {
+    products,
+    clicks,
+    totalClickCount,
+    clicksLast24h,
+    productsError,
+    clicksError,
+    reviewStatsError,
+  } = await loadAdminDashboardData();
 
   const editingProduct = params.edit
-    ? products.find((p) => p.slug === params.edit) ?? null
+    ? products.find((product) => product.slug === params.edit) ?? null
     : null;
 
   const duplicatingProduct =
     !editingProduct && params.duplicate
-      ? products.find((p) => p.slug === params.duplicate) ?? null
+      ? products.find((product) => product.slug === params.duplicate) ?? null
       : null;
 
   const sourceProduct = editingProduct ?? duplicatingProduct;
   const isDuplicateMode = Boolean(duplicatingProduct && !editingProduct);
+
   const showConfirmDelete = Boolean(
     editingProduct && params.confirm_delete === "1"
   );
@@ -788,8 +1025,6 @@ export default async function AdminDashboardPage({
         imageUrl: sourceProduct.imageUrl,
         galleryUrls: sourceProduct.galleryUrls,
         videoUrl: sourceProduct.videoUrl,
-        rating: sourceProduct.rating,
-        reviewCount: sourceProduct.reviewCount,
         amazonAsin: sourceProduct.amazonAsin,
         amazonUrl: sourceProduct.amazonUrl,
         specsText: formatSpecsForTextarea(sourceProduct.specs),
@@ -802,37 +1037,44 @@ export default async function AdminDashboardPage({
     : null;
 
   const availableEditorProducts: EditorProductLinkOption[] = products.map(
-    (p) => ({
-      slug: p.slug,
-      title: p.title,
-      hasAmazon: Boolean(p.amazonUrl || p.amazonAsin),
+    (product) => ({
+      slug: product.slug,
+      title: product.title,
+      hasAmazon: Boolean(product.amazonUrl || product.amazonAsin),
     })
   );
 
+  // These breakdowns are calculated from the latest 1,000 loaded events.
   const sampledClicks = clicks.length;
-  const amazonClicks = clicks.filter((c) => c.store === "amazon").length;
-  const amazonPct =
-    sampledClicks > 0 ? Math.round((amazonClicks / sampledClicks) * 100) : 0;
-
-  const last24hThreshold = Date.now() - 24 * 60 * 60 * 1000;
-  const clicksLast24h = clicks.filter(
-    (c) => new Date(c.clicked_at).getTime() >= last24hThreshold
+  const amazonClicks = clicks.filter(
+    (click) => click.store === "amazon"
   ).length;
+
+  const amazonPct =
+    sampledClicks > 0
+      ? Math.round((amazonClicks / sampledClicks) * 100)
+      : 0;
 
   const sourceCounts = new Map<string, number>();
   const countryCounts = new Map<string, number>();
   const deviceCounts = new Map<string, number>();
+
   const productClickStats = new Map<
     string,
     { total: number; amazon: number; latest: string }
   >();
 
   for (const click of clicks) {
-    sourceCounts.set(click.source, (sourceCounts.get(click.source) ?? 0) + 1);
+    sourceCounts.set(
+      click.source,
+      (sourceCounts.get(click.source) ?? 0) + 1
+    );
+
     countryCounts.set(
       click.user_country,
       (countryCounts.get(click.user_country) ?? 0) + 1
     );
+
     deviceCounts.set(
       click.device_type,
       (deviceCounts.get(click.device_type) ?? 0) + 1
@@ -843,14 +1085,20 @@ export default async function AdminDashboardPage({
       amazon: 0,
       latest: click.clicked_at,
     };
+
     existingStat.total += 1;
-    if (click.store === "amazon") existingStat.amazon += 1;
+
+    if (click.store === "amazon") {
+      existingStat.amazon += 1;
+    }
+
     if (
       new Date(click.clicked_at).getTime() >
       new Date(existingStat.latest).getTime()
     ) {
       existingStat.latest = click.clicked_at;
     }
+
     productClickStats.set(click.product_slug, existingStat);
   }
 
@@ -868,7 +1116,11 @@ export default async function AdminDashboardPage({
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#18181B]">
-      <AdminToast key={toastKey} notice={params.notice} error={params.error} />
+      <AdminToast
+        key={toastKey}
+        notice={params.notice}
+        error={params.error}
+      />
 
       {/* Admin Header */}
       <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white/95 backdrop-blur">
@@ -886,13 +1138,13 @@ export default async function AdminDashboardPage({
 
             <span
               className={`hidden rounded border px-2 py-0.5 font-mono text-[10px] font-medium sm:inline-block ${
-                hasServiceRole && !clicksError
+                hasServiceRole && !clicksError && !productsError
                   ? "border-[#15803D]/30 bg-[#15803D]/10 text-[#15803D]"
                   : "border-amber-300 bg-amber-50 text-amber-800"
               }`}
             >
-              {hasServiceRole && !clicksError
-                ? "Telemetry Connected"
+              {hasServiceRole && !clicksError && !productsError
+                ? "Supabase Connected"
                 : "Check Service Key"}
             </span>
 
@@ -915,6 +1167,7 @@ export default async function AdminDashboardPage({
               <BookOpen className="h-3.5 w-3.5 text-[#EA580C]" />
               <span>Manage Blog</span>
             </Link>
+
             <Link
               href="/admin"
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#18181B]"
@@ -922,6 +1175,7 @@ export default async function AdminDashboardPage({
               <RefreshCw className="h-3 w-3" />
               <span className="hidden sm:inline">Refresh</span>
             </Link>
+
             <Link
               href="/"
               className="hidden items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#F4F4F5] sm:inline-flex"
@@ -929,6 +1183,7 @@ export default async function AdminDashboardPage({
               <span>Storefront</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
+
             <form action={logoutAction}>
               <button
                 type="submit"
@@ -960,22 +1215,38 @@ export default async function AdminDashboardPage({
           </div>
         )}
 
-        {(clicksError || productsError) && (
+        {(clicksError || productsError || reviewStatsError) && (
           <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-900">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <div className="space-y-1">
               <p className="font-semibold">Supabase Query Diagnostic Error</p>
+
               {clicksError && (
                 <p className="font-mono text-[11px]">
                   click_analytics: {clicksError}
                 </p>
               )}
+
               {productsError && (
                 <p className="font-mono text-[11px]">
                   products: {productsError}
                 </p>
               )}
+
+              {reviewStatsError && (
+                <p className="font-mono text-[11px]">
+                  community review statistics: {reviewStatsError}
+                </p>
+              )}
             </div>
+          </div>
+        )}
+
+        {reviewStatsError && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+            Community review statistics could not be loaded. The catalogue
+            will show products without ratings until the review statistics
+            function is available again.
           </div>
         )}
 
@@ -986,10 +1257,11 @@ export default async function AdminDashboardPage({
               <h1 className="font-display text-xl font-bold text-[#18181B]">
                 Outbound Affiliate Telemetry
               </h1>
+
               <p className="text-xs text-[#71717A]">
-                Real-time Amazon click attribution captured via{" "}
+                Amazon click attribution captured via{" "}
                 <code className="font-mono">/go/[slug]</code> (latest{" "}
-                {sampledClicks.toLocaleString()} events)
+                {sampledClicks.toLocaleString()} events loaded)
               </p>
             </div>
 
@@ -1030,11 +1302,13 @@ export default async function AdminDashboardPage({
                 </span>
                 <MousePointerClick className="h-4 w-4 text-[#EA580C]" />
               </div>
+
               <p className="mt-2 font-mono text-2xl font-bold text-[#18181B]">
                 {totalClickCount.toLocaleString()}
               </p>
+
               <p className="mt-1 font-mono text-[11px] text-[#15803D]">
-                {clicksLast24h} in last 24 hours
+                {clicksLast24h.toLocaleString()} in last 24 hours
               </p>
             </div>
 
@@ -1045,15 +1319,22 @@ export default async function AdminDashboardPage({
                 </span>
                 <BarChart3 className="h-4 w-4 text-[#18181B]" />
               </div>
+
               <p className="mt-2 font-mono text-lg font-bold text-[#18181B]">
                 {amazonClicks.toLocaleString()} clicks ({amazonPct}%)
               </p>
+
               <div className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-[#F4F4F5]">
                 <div
                   className="bg-[#EA580C]"
                   style={{ width: `${amazonPct}%` }}
                 />
               </div>
+
+              <p className="mt-1.5 font-mono text-[10px] text-[#71717A]">
+                Share of the latest {sampledClicks.toLocaleString()} loaded
+                events
+              </p>
             </div>
 
             <div className="rounded-2xl border border-[#E4E4E7] bg-white p-5">
@@ -1063,14 +1344,15 @@ export default async function AdminDashboardPage({
                 </span>
                 <Sparkles className="h-4 w-4 text-[#EA580C]" />
               </div>
+
               <div className="mt-2.5 space-y-1">
                 {topSources.length > 0 ? (
-                  topSources.map(([src, count]) => (
+                  topSources.map(([source, count]) => (
                     <div
-                      key={src}
+                      key={source}
                       className="flex items-center justify-between font-mono text-xs"
                     >
-                      <span className="text-[#52525B]">{src}</span>
+                      <span className="text-[#52525B]">{source}</span>
                       <span className="font-semibold text-[#18181B]">
                         {count}
                       </span>
@@ -1082,6 +1364,10 @@ export default async function AdminDashboardPage({
                   </p>
                 )}
               </div>
+
+              <p className="mt-2 font-mono text-[10px] text-[#71717A]">
+                Loaded event sample
+              </p>
             </div>
 
             <div className="rounded-2xl border border-[#E4E4E7] bg-white p-5">
@@ -1091,6 +1377,7 @@ export default async function AdminDashboardPage({
                 </span>
                 <Globe className="h-4 w-4 text-[#15803D]" />
               </div>
+
               <div className="mt-2.5 space-y-1">
                 {topCountries.length > 0 ? (
                   topCountries.map(([country, count]) => (
@@ -1109,6 +1396,7 @@ export default async function AdminDashboardPage({
                     Waiting for traffic
                   </p>
                 )}
+
                 {deviceCounts.size > 0 && (
                   <p className="pt-1 font-mono text-[10px] text-[#71717A]">
                     Mobile: {deviceCounts.get("mobile") ?? 0} · Desktop:{" "}
@@ -1117,6 +1405,10 @@ export default async function AdminDashboardPage({
                   </p>
                 )}
               </div>
+
+              <p className="mt-2 font-mono text-[10px] text-[#71717A]">
+                Loaded event sample
+              </p>
             </div>
           </div>
         </section>
@@ -1128,7 +1420,11 @@ export default async function AdminDashboardPage({
               <h2 className="font-display text-sm font-bold text-[#18181B]">
                 Product Click Leaderboard
               </h2>
+              <p className="mt-0.5 font-mono text-[10px] text-[#71717A]">
+                Based on the latest loaded events
+              </p>
             </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
@@ -1139,6 +1435,7 @@ export default async function AdminDashboardPage({
                     <th className="px-4 py-2.5 text-right">Last (UTC)</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-[#E4E4E7] font-mono">
                   {leaderboard.length > 0 ? (
                     leaderboard.map(([slug, stat]) => (
@@ -1179,6 +1476,7 @@ export default async function AdminDashboardPage({
                 Recent Outbound Redirects
               </h2>
             </div>
+
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
@@ -1190,6 +1488,7 @@ export default async function AdminDashboardPage({
                     <th className="px-4 py-2.5">Geo</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-[#E4E4E7] font-mono text-[11px]">
                   {clicks.length > 0 ? (
                     clicks.slice(0, 12).map((click) => (
@@ -1238,25 +1537,27 @@ export default async function AdminDashboardPage({
                 Supabase Catalog ({products.length} products)
               </h2>
               <p className="text-xs text-[#71717A]">
-                Toggle Featured / Published flags, clone an item with Clone,
-                or refresh verification dates.
+                Community ratings come from approved AmongPicks user reviews.
+                Update product information check dates only after reviewing
+                the product information.
               </p>
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-xs">
+            <table className="w-full min-w-[900px] text-left text-xs">
               <thead className="border-b border-[#E4E4E7] bg-[#FAFAFA] font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
                 <tr>
                   <th className="px-5 py-3">Product</th>
                   <th className="px-3 py-3">Category</th>
                   <th className="px-3 py-3">ASIN</th>
-                  <th className="px-3 py-3">Rating</th>
+                  <th className="px-3 py-3">Community Rating</th>
                   <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3">Verified (UTC)</th>
+                  <th className="px-3 py-3">Last Checked (UTC)</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
+
               <tbody className="divide-y divide-[#E4E4E7]">
                 {products.length > 0 ? (
                   products.map((product) => (
@@ -1269,10 +1570,12 @@ export default async function AdminDashboardPage({
                             alt={product.title}
                             className="h-10 w-10 rounded-lg border border-[#E4E4E7] bg-white object-contain p-1"
                           />
+
                           <div>
                             <p className="font-display font-semibold text-[#18181B]">
                               {product.title}
                             </p>
+
                             <p className="font-mono text-[10px] text-[#71717A]">
                               {product.brand} · {product.slug}
                               {product.galleryUrls.length > 0 &&
@@ -1282,19 +1585,27 @@ export default async function AdminDashboardPage({
                           </div>
                         </div>
                       </td>
+
                       <td className="px-3 py-3 font-mono text-[#52525B]">
                         {product.categorySlug}
                       </td>
+
                       <td className="px-3 py-3 font-mono text-[#18181B]">
                         {product.amazonAsin ?? "URL"}
                       </td>
+
                       <td className="px-3 py-3 font-mono font-semibold text-[#18181B]">
-                        ★ {product.rating.toFixed(1)}
+                        {getRatingLabel(product)}
                       </td>
+
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap gap-1.5">
                           <form action={toggleProductFlagAction}>
-                            <input type="hidden" name="id" value={product.id} />
+                            <input
+                              type="hidden"
+                              name="id"
+                              value={product.id}
+                            />
                             <input
                               type="hidden"
                               name="field"
@@ -1305,6 +1616,7 @@ export default async function AdminDashboardPage({
                               name="next_value"
                               value={String(!product.isPublished)}
                             />
+
                             <button
                               type="submit"
                               className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
@@ -1318,7 +1630,11 @@ export default async function AdminDashboardPage({
                           </form>
 
                           <form action={toggleProductFlagAction}>
-                            <input type="hidden" name="id" value={product.id} />
+                            <input
+                              type="hidden"
+                              name="id"
+                              value={product.id}
+                            />
                             <input
                               type="hidden"
                               name="field"
@@ -1329,6 +1645,7 @@ export default async function AdminDashboardPage({
                               name="next_value"
                               value={String(!product.isFeatured)}
                             />
+
                             <button
                               type="submit"
                               className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${
@@ -1342,25 +1659,32 @@ export default async function AdminDashboardPage({
                           </form>
                         </div>
                       </td>
+
                       <td className="px-3 py-3 font-mono text-[11px] text-[#52525B]">
                         {formatTimestamp(product.verifiedAt)}
                       </td>
+
                       <td className="px-5 py-3">
                         <div className="flex items-center justify-end gap-1.5">
                           <form action={reverifyProductAction}>
-                            <input type="hidden" name="id" value={product.id} />
+                            <input
+                              type="hidden"
+                              name="id"
+                              value={product.id}
+                            />
                             <input
                               type="hidden"
                               name="slug"
                               value={product.slug}
                             />
+
                             <button
                               type="submit"
-                              title="Refresh verified_at timestamp"
+                              title="Update product information check date"
                               className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 font-mono text-[10px] text-[#52525B] hover:border-[#15803D] hover:text-[#15803D]"
                             >
                               <RefreshCw className="h-3 w-3" />
-                              <span>Verify</span>
+                              <span>Update date</span>
                             </button>
                           </form>
 
@@ -1424,12 +1748,14 @@ export default async function AdminDashboardPage({
                 {editingProduct
                   ? `Editing: ${editingProduct.title}`
                   : isDuplicateMode && duplicatingProduct
-                  ? `Cloning: ${duplicatingProduct.title}`
-                  : "Add New Curated Product"}
+                    ? `Cloning: ${duplicatingProduct.title}`
+                    : "Add New Curated Product"}
               </h2>
+
               <p className="text-xs text-[#71717A]">
                 Slugs auto-generate from the title. Provide an Amazon URL or
-                ASIN to enable outbound Buy on Amazon links.
+                ASIN to enable outbound Buy on Amazon links. Community ratings
+                are generated from user reviews, not entered here.
               </p>
             </div>
 
@@ -1447,6 +1773,7 @@ export default async function AdminDashboardPage({
                     <span className="font-mono text-[11px] font-semibold text-red-800">
                       Confirm delete?
                     </span>
+
                     <form action={deleteProductAction}>
                       <input
                         type="hidden"
@@ -1458,6 +1785,7 @@ export default async function AdminDashboardPage({
                         name="category_slug"
                         value={editingProduct.categorySlug}
                       />
+
                       <button
                         type="submit"
                         className="rounded bg-red-600 px-2 py-1 font-mono text-[11px] font-semibold text-white hover:bg-red-700"
@@ -1465,6 +1793,7 @@ export default async function AdminDashboardPage({
                         Yes, Delete
                       </button>
                     </form>
+
                     <Link
                       href={`/admin?edit=${encodeURIComponent(
                         editingProduct.slug
@@ -1501,8 +1830,8 @@ export default async function AdminDashboardPage({
               editingProduct
                 ? `edit-${editingProduct.slug}`
                 : duplicatingProduct
-                ? `dup-${duplicatingProduct.slug}`
-                : "new-product"
+                  ? `dup-${duplicatingProduct.slug}`
+                  : "new-product"
             }
             editingProduct={editableProduct}
             isDuplicateMode={isDuplicateMode}
