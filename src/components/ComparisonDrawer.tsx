@@ -1,4 +1,4 @@
-// File: src/components/ComparisonDrawer.tsx
+
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Product } from "@/types/product";
+import type { Product } from "@/types/product";
 
 interface ComparisonDrawerProps {
   items: Product[];
@@ -224,14 +224,14 @@ export function ComparisonDrawer({
                     <p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-muted">
                       Tap the <strong>Compare</strong> button on any 2 or 3
                       product cards on the storefront to stack their specs and
-                      ratings side-by-side.
+                      community ratings side-by-side.
                     </p>
                     <button
                       type="button"
                       onClick={onClose}
                       className="btn-international mt-5 px-5 py-2 text-xs font-semibold"
                     >
-                      Browse Verified Picks
+                      Browse Picks
                     </button>
                   </div>
                 ) : (
@@ -278,27 +278,47 @@ export function ComparisonDrawer({
                       </thead>
 
                       <tbody className="divide-y divide-hairline text-sm">
-                        {/* Rating */}
+                        {/* AmongPicks Community Rating */}
                         <tr>
                           <td className="py-3.5 pr-4 font-mono text-xs font-medium text-ink-muted">
-                            Rating
+                            Community Rating
                           </td>
-                          {items.map((product) => (
-                            <td
-                              key={product.id}
-                              className="px-4 py-3.5 font-mono text-xs"
-                            >
-                              <div className="flex items-center gap-1.5">
-                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                                <span className="font-bold text-ink">
-                                  {product.rating.toFixed(1)}
-                                </span>
-                                <span className="text-ink-subtle">
-                                  ({product.reviewCount.toLocaleString()})
-                                </span>
-                              </div>
-                            </td>
-                          ))}
+                          {items.map((product) => {
+                            const validRating =
+                              typeof product.rating === "number" &&
+                              Number.isFinite(product.rating) &&
+                              product.rating >= 1 &&
+                              product.rating <= 5;
+
+                            const validReviewCount =
+                              Number.isInteger(product.reviewCount) &&
+                              product.reviewCount > 0;
+
+                            return (
+                              <td
+                                key={product.id}
+                                className="px-4 py-3.5 font-mono text-xs"
+                              >
+                                {validRating ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                                    <span className="font-bold text-ink">
+                                      {product.rating.toFixed(1)}
+                                    </span>
+                                    {validReviewCount && (
+                                      <span className="text-ink-subtle">
+                                        ({product.reviewCount.toLocaleString()} reviews)
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-ink-subtle">
+                                    No community ratings yet
+                                  </span>
+                                )}
+                              </td>
+                            );
+                          })}
                         </tr>
 
                         {/* Dynamic Product Specs */}
@@ -358,8 +378,8 @@ export function ComparisonDrawer({
                             const consList = Array.isArray(product.cons)
                               ? product.cons.filter(Boolean)
                               : product.cons
-                              ? [String(product.cons)]
-                              : [];
+                                ? [String(product.cons)]
+                                : [];
 
                             return (
                               <td
@@ -389,15 +409,21 @@ export function ComparisonDrawer({
 
                             return (
                               <td key={product.id} className="px-4 py-4">
-                                <a
-                                  href={`/go/${slug}?store=amazon&src=comparison_drawer`}
-                                  target="_blank"
-                                  rel="nofollow sponsored noopener noreferrer"
-                                  className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-                                >
-                                  <span>Buy on Amazon</span>
-                                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                                </a>
+                                {product.hasAmazon ? (
+                                  <a
+                                    href={`/go/${slug}?store=amazon&src=comparison_drawer`}
+                                    target="_blank"
+                                    rel="nofollow sponsored noopener noreferrer"
+                                    className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+                                  >
+                                    <span>Buy on Amazon</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                                  </a>
+                                ) : (
+                                  <span className="block rounded-lg border border-hairline bg-canvas px-3 py-2 text-center text-xs font-medium text-ink-subtle">
+                                    Listing unavailable
+                                  </span>
+                                )}
                               </td>
                             );
                           })}
