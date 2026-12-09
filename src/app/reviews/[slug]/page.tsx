@@ -1,4 +1,6 @@
 
+// File: src/app/reviews/[slug]/page.tsx
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -72,7 +74,7 @@ function formatVerifiedDate(isoDate: string): string {
   const parsed = new Date(isoDate);
 
   if (Number.isNaN(parsed.getTime())) {
-    return "Recently checked";
+    return "Date unavailable";
   }
 
   return parsed.toLocaleDateString("en-US", {
@@ -216,6 +218,17 @@ export default async function ProductReviewPage({
     notFound();
   }
 
+  // Community review statistics are the only source of product ratings.
+  const communityRating = product.reviewStats.averageRating;
+  const communityReviewCount = product.reviewStats.reviewCount;
+
+  const hasCommunityRating =
+    typeof communityRating === "number" &&
+    Number.isFinite(communityRating) &&
+    communityRating >= 1 &&
+    communityRating <= 5 &&
+    communityReviewCount > 0;
+
   const allImages = Array.from(
     new Set(
       [product.imageUrl, ...extras.galleryUrls]
@@ -237,6 +250,7 @@ export default async function ProductReviewPage({
   );
 
   // Related products are selected from the published catalogue.
+  // Rated products rank ahead of unrated products after category relevance.
   const recommendedProducts = allProducts
     .filter((item) => item.slug !== product.slug)
     .sort((a, b) => {
@@ -247,7 +261,14 @@ export default async function ProductReviewPage({
         return bSameCat - aSameCat;
       }
 
-      return b.rating - a.rating;
+      const aRating = a.reviewStats.averageRating ?? 0;
+      const bRating = b.reviewStats.averageRating ?? 0;
+
+      if (aRating !== bRating) {
+        return bRating - aRating;
+      }
+
+      return b.reviewStats.reviewCount - a.reviewStats.reviewCount;
     })
     .slice(0, 3);
 
@@ -414,25 +435,33 @@ export default async function ProductReviewPage({
                 {product.title}
               </h1>
 
-              {/* Product Rating and Information Freshness */}
+              {/* Community Rating and Product Information Date */}
               <div className="mt-3 flex flex-wrap items-center gap-4 border-b border-hairline pb-4">
-                <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-ink">
-                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                {hasCommunityRating ? (
+                  <div className="flex items-center gap-1.5 font-mono text-sm font-semibold text-ink">
+                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
 
-                  <span>
-                    {product.rating.toFixed(1)} / 5.0
-                  </span>
+                    <span>
+                      {communityRating.toFixed(1)} / 5.0
+                    </span>
 
-                  <span className="font-normal text-ink-subtle">
-                    ({product.reviewCount.toLocaleString()} reviews)
-                  </span>
-                </div>
+                    <span className="font-normal text-ink-subtle">
+                      ({communityReviewCount.toLocaleString()} community{" "}
+                      {communityReviewCount === 1 ? "review" : "reviews"})
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-mono text-xs text-ink-subtle">
+                    <Star className="h-4 w-4 text-ink-subtle" />
+                    <span>No community ratings yet</span>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-1.5 font-mono text-xs text-verified">
                   <ShieldCheck className="h-4 w-4" />
 
                   <span>
-                    Specifications &amp; links checked{" "}
+                    Product information last checked:{" "}
                     {formatVerifiedDate(product.verifiedAt)}
                   </span>
                 </div>
@@ -468,6 +497,7 @@ export default async function ProductReviewPage({
                   <p className="text-sm font-semibold text-ink-muted">
                     Amazon listing currently unavailable
                   </p>
+
                   <p className="mt-1 text-xs text-ink-subtle">
                     Explore the product details below for more information.
                   </p>
@@ -628,64 +658,84 @@ export default async function ProductReviewPage({
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {recommendedProducts.map((rec) => (
-                <article
-                  key={rec.id}
-                  className="editorial-card group flex flex-col justify-between p-5"
-                >
-                  <div>
-                    <div className="mb-3 flex items-center justify-between">
-                      <span className="font-mono text-[10px] font-semibold tracking-wide text-ink-subtle uppercase">
-                        {rec.brand}
-                      </span>
+              {recommendedProducts.map((rec) => {
+                const recRating = rec.reviewStats.averageRating;
+                const hasRecRating =
+                  typeof recRating === "number" &&
+                  Number.isFinite(recRating) &&
+                  recRating >= 1 &&
+                  recRating <= 5 &&
+                  rec.reviewStats.reviewCount > 0;
 
-                      <div className="flex items-center gap-1 font-mono text-xs text-ink-muted">
-                        <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-
-                        <span className="font-bold text-ink">
-                          {rec.rating.toFixed(1)}
+                return (
+                  <article
+                    key={rec.id}
+                    className="editorial-card group flex flex-col justify-between p-5"
+                  >
+                    <div>
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-semibold tracking-wide text-ink-subtle uppercase">
+                          {rec.brand}
                         </span>
+
+                        {hasRecRating ? (
+                          <div className="flex shrink-0 items-center gap-1 font-mono text-xs text-ink-muted">
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+
+                            <span className="font-bold text-ink">
+                              {recRating.toFixed(1)}
+                            </span>
+
+                            <span className="text-ink-subtle">
+                              ({rec.reviewStats.reviewCount})
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="shrink-0 font-mono text-[10px] text-ink-subtle">
+                            No ratings yet
+                          </span>
+                        )}
                       </div>
+
+                      <Link
+                        href={`/reviews/${encodeURIComponent(rec.slug)}`}
+                        className="relative mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-hairline/70 bg-white p-3"
+                      >
+                        {rec.imageUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={rec.imageUrl}
+                            alt={rec.title}
+                            loading="lazy"
+                            className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                        ) : (
+                          <ImageOff className="h-6 w-6 text-ink-subtle" />
+                        )}
+                      </Link>
+
+                      <Link
+                        href={`/reviews/${encodeURIComponent(rec.slug)}`}
+                        className="block"
+                      >
+                        <h3 className="font-display text-sm font-bold text-ink transition-colors hover:text-accent">
+                          {rec.title}
+                        </h3>
+                      </Link>
                     </div>
 
-                    <Link
-                      href={`/reviews/${encodeURIComponent(rec.slug)}`}
-                      className="relative mb-4 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-hairline/70 bg-white p-3"
-                    >
-                      {rec.imageUrl ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={rec.imageUrl}
-                          alt={rec.title}
-                          loading="lazy"
-                          className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <ImageOff className="h-6 w-6 text-ink-subtle" />
-                      )}
-                    </Link>
-
-                    <Link
-                      href={`/reviews/${encodeURIComponent(rec.slug)}`}
-                      className="block"
-                    >
-                      <h3 className="font-display text-sm font-bold text-ink transition-colors hover:text-accent">
-                        {rec.title}
-                      </h3>
-                    </Link>
-                  </div>
-
-                  <div className="mt-4 border-t border-hairline pt-3">
-                    <Link
-                      href={`/reviews/${encodeURIComponent(rec.slug)}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition hover:text-accent"
-                    >
-                      <span>Check Details</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                </article>
-              ))}
+                    <div className="mt-4 border-t border-hairline pt-3">
+                      <Link
+                        href={`/reviews/${encodeURIComponent(rec.slug)}`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-ink transition hover:text-accent"
+                      >
+                        <span>Check Details</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </section>
         )}
