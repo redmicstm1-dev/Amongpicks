@@ -15,7 +15,6 @@ interface HomePageProps {
     q?: string;
     category?: string;
     persona?: string;
-    rating?: string;
     badge?: string;
     saved?: string;
     sort?: string;
@@ -74,8 +73,6 @@ export default async function HomePage({
     persona: VALID_PERSONAS.has(query.persona as PersonaTag)
       ? (query.persona as PersonaTag)
       : "all",
-
-    minRating45: query.rating === "45",
 
     badge: VALID_BADGES.has(query.badge as BadgeFilter)
       ? (query.badge as BadgeFilter)
