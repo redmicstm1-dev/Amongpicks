@@ -1,6 +1,4 @@
 
-// File: src/lib/seo/jsonld.ts
-
 import type { BlogPost } from "@/lib/blog";
 import type { Product } from "@/types/product";
 
@@ -22,7 +20,7 @@ const BLOG_CATEGORY_NAMES: Record<string, string> = {
   "power-resilience": "Power Solutions & Energy Resilience",
   "creator-setups": "Creator Desk & Workspace Setups",
   comparisons: "Product Comparisons",
-  "lab-notes": "Technology Research & Lab Notes",
+  "lab-notes": "Technology Research Notes",
 };
 
 export function getSiteUrl(): string {
@@ -39,22 +37,59 @@ export function getSiteUrl(): string {
   return "https://amongpicks.vercel.app";
 }
 
+/**
+ * Converts a local path or valid HTTP(S) URL into an absolute URL.
+ * Rejects unsupported protocols and malformed URLs.
+ */
 export function toAbsoluteUrl(pathOrUrl: string): string {
-  if (/^https?:\/\//i.test(pathOrUrl)) {
-    return pathOrUrl;
+  const value = pathOrUrl.trim();
+
+  if (/^https?:\/\//i.test(value)) {
+    return value;
   }
 
   const base = getSiteUrl();
-  const cleanPath = pathOrUrl.startsWith("/") ? pathOrUrl : `/${pathOrUrl}`;
+  const cleanPath = value.startsWith("/") ? value : `/${value}`;
 
   return `${base}${cleanPath}`;
+}
+
+/**
+ * Returns a safe absolute HTTP(S) URL for structured data.
+ */
+function getStructuredDataUrl(value?: string | null): string | undefined {
+  if (!value?.trim()) {
+    return undefined;
+  }
+
+  try {
+    const absoluteUrl = toAbsoluteUrl(value);
+    const parsedUrl = new URL(absoluteUrl);
+
+    if (
+      !["http:", "https:"].includes(parsedUrl.protocol) ||
+      parsedUrl.username ||
+      parsedUrl.password
+    ) {
+      return undefined;
+    }
+
+    return parsedUrl.toString();
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * Safely serializes JSON-LD for script tags.
  */
 export function serializeJsonLd(data: unknown): string {
-  return JSON.stringify(data).replace(/</g, "\\u003c");
+  return JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
 }
 
 function formatCategoryLabel(slug: string): string {
@@ -138,7 +173,14 @@ export function buildBreadcrumbJsonLd(items: BreadcrumbEntry[]) {
 }
 
 /**
- * Product + Editorial Review + optional VideoObject JSON-LD.
+ * Product JSON-LD with optional genuine community AggregateRating
+ * and optional VideoObject.
+ *
+ * Community ratings are sourced exclusively from approved
+ * AmongPicks product review statistics.
+ *
+ * Editorial summaries and product pros/cons are not presented
+ * as customer reviews or independently verified ratings.
  */
 export function buildProductReviewJsonLd(
   product: Product,
@@ -150,10 +192,25 @@ export function buildProductReviewJsonLd(
   const siteUrl = getSiteUrl();
   const reviewUrl = `${siteUrl}/reviews/${encodeURIComponent(product.slug)}`;
 
-  const allImages =
+  const imageCandidates =
     options?.images && options.images.length > 0
       ? options.images
       : [product.imageUrl];
+
+  const allImages = imageCandidates
+    .map((image) => getStructuredDataUrl(image))
+    .filter((image): image is string => Boolean(image));
+
+  const communityAverage = product.reviewStats?.averageRating;
+  const communityReviewCount = product.reviewStats?.reviewCount ?? 0;
+
+  const hasCommunityRating =
+    typeof communityAverage === "number" &&
+    Number.isFinite(communityAverage) &&
+    communityAverage >= 1 &&
+    communityAverage <= 5 &&
+    Number.isInteger(communityReviewCount) &&
+    communityReviewCount > 0;
 
   const baseSchema: Record<string, unknown> = {
     "@context": "https://schema.org",
@@ -161,74 +218,36 @@ export function buildProductReviewJsonLd(
     "@id": `${reviewUrl}#product`,
     url: reviewUrl,
     name: product.title,
-    image: allImages,
+    ...(allImages.length > 0 ? { image: allImages } : {}),
     description: product.editorialSummary,
-    sku: product.slug,
     brand: {
       "@type": "Brand",
       name: product.brand,
     },
     category: formatCategoryLabel(product.categorySlug),
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: Number(product.rating.toFixed(2)),
-      reviewCount: Math.max(product.reviewCount, 1),
-      bestRating: 5,
-      worstRating: 1,
-    },
-    review: {
-      "@type": "Review",
-      name: `${product.title} Lab Review`,
-      reviewBody: product.editorialSummary,
-      datePublished: product.verifiedAt,
-      dateModified: product.verifiedAt,
-      author: {
-        "@type": "Organization",
-        name: "AmongPicks Editorial Lab",
-        url: siteUrl,
-      },
-      publisher: {
-        "@type": "Organization",
-        name: "AmongPicks",
-        url: siteUrl,
-      },
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: Number(product.rating.toFixed(2)),
-        bestRating: 5,
-        worstRating: 1,
-      },
-      positiveNotes: {
-        "@type": "ItemList",
-        itemListElement: product.pros.map((pro, idx) => ({
-          "@type": "ListItem",
-          position: idx + 1,
-          name: pro,
-        })),
-      },
-      ...(product.cons.length > 0
-        ? {
-            negativeNotes: {
-              "@type": "ItemList",
-              itemListElement: product.cons.map((con, idx) => ({
-                "@type": "ListItem",
-                position: idx + 1,
-                name: con,
-              })),
-            },
-          }
-        : {}),
-    },
+
+    ...(hasCommunityRating
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(communityAverage.toFixed(2)),
+            reviewCount: communityReviewCount,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
   };
 
-  if (options?.videoUrl && /^https?:\/\//i.test(options.videoUrl)) {
+  const videoUrl = getStructuredDataUrl(options?.videoUrl);
+
+  if (videoUrl) {
     baseSchema.subjectOf = {
       "@type": "VideoObject",
-      name: `${product.title} Hands-On Overview`,
+      name: `${product.title} Product Overview`,
       description: product.editorialSummary,
-      thumbnailUrl: allImages[0],
-      uploadDate: product.verifiedAt,
-      contentUrl: options.videoUrl,
+      ...(allImages[0] ? { thumbnailUrl: allImages[0] } : {}),
+      contentUrl: videoUrl,
     };
   }
 
@@ -314,19 +333,23 @@ export function buildBlogIndexJsonLd(posts: BlogPost[]) {
       name: "AmongPicks",
       url: siteUrl,
     },
-    blogPost: posts.slice(0, 20).map((post) => ({
-      "@type": "BlogPosting",
-      headline: post.seoTitle ?? post.title,
-      description: post.seoDescription ?? post.excerpt,
-      url: `${siteUrl}/blog/${encodeURIComponent(post.slug)}`,
-      datePublished: post.publishedAt,
-      dateModified: post.updatedAt,
-      image: post.coverImageUrl ? [post.coverImageUrl] : undefined,
-      author: {
-        "@type": "Organization",
-        name: post.authorName,
-      },
-    })),
+    blogPost: posts.slice(0, 20).map((post) => {
+      const coverImage = getStructuredDataUrl(post.coverImageUrl);
+
+      return {
+        "@type": "BlogPosting",
+        headline: post.seoTitle ?? post.title,
+        description: post.seoDescription ?? post.excerpt,
+        url: `${siteUrl}/blog/${encodeURIComponent(post.slug)}`,
+        datePublished: post.publishedAt,
+        dateModified: post.updatedAt,
+        ...(coverImage ? { image: [coverImage] } : {}),
+        author: {
+          "@type": "Organization",
+          name: post.authorName,
+        },
+      };
+    }),
   };
 }
 
@@ -337,9 +360,9 @@ export function buildBlogPostingJsonLd(post: BlogPost) {
   const siteUrl = getSiteUrl();
   const postUrl = `${siteUrl}/blog/${encodeURIComponent(post.slug)}`;
 
-  const images = [post.coverImageUrl, ...post.galleryUrls].filter(
-    (u): u is string => Boolean(u)
-  );
+  const images = [post.coverImageUrl, ...post.galleryUrls]
+    .map((image) => getStructuredDataUrl(image))
+    .filter((image): image is string => Boolean(image));
 
   const plainWordCount = post.contentHtml
     .replace(/<[^>]+>/g, " ")
@@ -378,14 +401,15 @@ export function buildBlogPostingJsonLd(post: BlogPost) {
     },
   };
 
-  if (post.videoUrl && /^https?:\/\//i.test(post.videoUrl)) {
+  const videoUrl = getStructuredDataUrl(post.videoUrl);
+
+  if (videoUrl) {
     schema.video = {
       "@type": "VideoObject",
       name: post.title,
       description: post.excerpt,
-      thumbnailUrl: images[0],
-      uploadDate: post.publishedAt,
-      contentUrl: post.videoUrl,
+      ...(images[0] ? { thumbnailUrl: images[0] } : {}),
+      contentUrl: videoUrl,
     };
   }
 
