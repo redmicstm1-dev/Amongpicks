@@ -353,7 +353,7 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => onOpenAiConcierge()}
-                className="inline-flex h-9 items-center justify-center rounded-[10px] border border-[#000111] bg-transparent px-3 text-xs font-semibold text-ink transition hover:bg-accent/5 md:gap-1.5 md:rounded-lg md:border-transparent md:bg-ink md:px-3 md:text-white md:hover:bg-ink/90"
+                className="inline-flex h-9 items-center justify-center rounded-[10px] border border-hairline bg-transparent px-3 text-xs font-semibold text-ink transition hover:bg-accent/5 md:gap-1.5 md:rounded-lg md:border-transparent md:bg-ink md:px-3 md:text-white md:hover:bg-ink/90"
               >
                 <Sparkles className="hidden h-3.5 w-3.5 text-accent md:inline" />
                 <span>Ask AI</span>
