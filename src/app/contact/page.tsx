@@ -1,4 +1,4 @@
-// File: src/app/contact/page.tsx
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,16 +28,16 @@ interface ContactPageProps {
 }
 
 export const metadata: Metadata = {
-  title: "Contact Us & Inquiries — AmongPicks",
+  title: "Contact AmongPicks — Questions, Feedback & Inquiries",
   description:
-    "Have a hardware testing suggestion, press inquiry, or question about our benchmarks? Get in touch with the AmongPicks editorial team.",
+    "Contact AmongPicks with product suggestions, editorial questions, corrections, partnership inquiries or feedback about our buying guides and recommendations.",
   alternates: {
     canonical: "/contact",
   },
   openGraph: {
-    title: "Contact AmongPicks — Editorial & Hardware Inquiries",
+    title: "Contact AmongPicks — We'd Love to Hear From You",
     description:
-      "Send a message to our testing lab or connect with us on our verified social media channels.",
+      "Get in touch with AmongPicks about product discoveries, recommendations, editorial content and general inquiries.",
     type: "website",
   },
 };
@@ -51,6 +51,7 @@ async function handleContactSubmit(formData: FormData) {
 
   const rateKey = await getHashedClientKey("contact-form-page");
   const rateCheck = checkRateLimit(rateKey, 4, 15 * 60 * 1000);
+
   if (!rateCheck.allowed) {
     redirect(
       `/contact?error=${encodeURIComponent(
@@ -61,6 +62,7 @@ async function handleContactSubmit(formData: FormData) {
 
   // Honeypot spam check
   const honeypot = String(formData.get("company") ?? "").trim();
+
   if (honeypot.length > 0) {
     redirect("/contact?notice=Message+received!+Thank+you+for+reaching+out.");
   }
@@ -75,12 +77,15 @@ async function handleContactSubmit(formData: FormData) {
   if (name.length < 2) {
     redirect("/contact?error=Please+enter+your+full+name.");
   }
+
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     redirect("/contact?error=Please+enter+a+valid+email+address.");
   }
+
   if (subject.length < 3) {
     redirect("/contact?error=Please+enter+a+subject+line.");
   }
+
   if (message.length < 10) {
     redirect(
       "/contact?error=Please+provide+at+least+10+characters+in+your+message."
@@ -88,6 +93,7 @@ async function handleContactSubmit(formData: FormData) {
   }
 
   const supabaseAdmin = createSupabaseAdminClient();
+
   if (!supabaseAdmin) {
     redirect(
       "/contact?error=Contact+service+is+temporarily+unavailable.+Please+email+us+directly."
@@ -105,13 +111,13 @@ async function handleContactSubmit(formData: FormData) {
   if (error) {
     redirect(
       `/contact?error=${encodeURIComponent(
-        `Failed to deliver message: ${error.message}`
+        "We couldn't deliver your message. Please try again or email us directly."
       )}`
     );
   }
 
   redirect(
-    "/contact?notice=Message+received!+Our+editorial+team+will+get+back+to+you+shortly."
+    "/contact?notice=Message+received!+Thank+you+for+getting+in+touch."
   );
 }
 
@@ -155,23 +161,24 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
         <div className="rounded-2xl border border-hairline bg-white p-6 sm:p-10">
           {/* Tag & Title */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide text-ink uppercase">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-hairline bg-canvas px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink">
               <MessageSquare className="h-3.5 w-3.5 text-accent" />
               Get In Touch
             </span>
             <span className="font-mono text-xs text-ink-subtle">
-              Editorial &amp; Business
+              Questions &amp; Feedback
             </span>
           </div>
 
           <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-ink sm:text-4xl">
-            Contact the AmongPicks Team
+            Let&apos;s Talk.
           </h1>
 
           <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
-            Have a product you want our lab to benchmark, a correction to
-            submit, or a question about one of our buying guides? Send a note
-            below or reach us across our official social channels.
+            Have a product you think we should explore, a question about one
+            of our recommendations, feedback on our content or an idea worth
+            sharing? We&apos;d love to hear from you. Send us a message or
+            connect through our official social channels.
           </p>
 
           {/* Feedback Banners */}
@@ -190,7 +197,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
           )}
 
           <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-12">
-            {/* Contact Form (7 cols) */}
+            {/* Contact Form */}
             <form
               action={handleContactSubmit}
               className="space-y-4 lg:col-span-7"
@@ -256,7 +263,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
                   type="text"
                   required
                   maxLength={140}
-                  placeholder="e.g. Hardware suggestion: 140W GaN chargers"
+                  placeholder="e.g. Product suggestion: Portable power stations"
                   className="mt-1.5 h-10 w-full rounded-xl border border-hairline bg-canvas px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-ink focus:bg-white focus:outline-none"
                 />
               </div>
@@ -274,7 +281,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
                   required
                   rows={5}
                   maxLength={2000}
-                  placeholder="Share details about your setup, hardware questions, or feedback..."
+                  placeholder="Tell us what you're looking for, share a product suggestion, ask a question or leave feedback..."
                   className="mt-1.5 w-full rounded-xl border border-hairline bg-canvas p-3 text-xs leading-relaxed text-ink placeholder:text-ink-subtle focus:border-ink focus:bg-white focus:outline-none"
                 />
               </div>
@@ -288,9 +295,9 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
               </button>
             </form>
 
-            {/* Direct Channels & Social Media (5 cols) */}
+            {/* Direct Channels & Social Media */}
             <aside className="space-y-6 lg:col-span-5">
-              {/* Direct Email Box */}
+              {/* Direct Email */}
               <div className="rounded-xl border border-hairline bg-canvas p-5">
                 <div className="flex items-center gap-2 text-ink">
                   <Mail className="h-4 w-4 text-accent" />
@@ -299,7 +306,8 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
                   </h2>
                 </div>
                 <p className="mt-1 text-xs text-ink-muted">
-                  For formal testing inquiries, press kits, and editorial notes:
+                  For general questions, editorial feedback, business
+                  inquiries and collaboration proposals:
                 </p>
                 <a
                   href={`mailto:${SITE_CONFIG.contactEmail}`}
@@ -309,7 +317,7 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
                 </a>
               </div>
 
-              {/* Verified Social Media Channels */}
+              {/* Official Social Media Channels */}
               {socialLinks.length > 0 && (
                 <div className="rounded-xl border border-hairline bg-canvas p-5">
                   <div className="flex items-center gap-2 text-ink">
@@ -319,7 +327,8 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
                     </h2>
                   </div>
                   <p className="mt-1 text-xs text-ink-muted">
-                    Follow teardowns, setup tours, and quick testing updates:
+                    Follow product discoveries, workspace inspiration,
+                    comparisons and practical technology insights:
                   </p>
 
                   <div className="mt-3 space-y-2">
@@ -344,20 +353,21 @@ export default async function ContactPage({ searchParams }: ContactPageProps) {
                 </div>
               )}
 
-              {/* Quick AI Reminder */}
+              {/* AI Concierge */}
               <div className="rounded-xl border border-hairline bg-white p-5">
                 <p className="font-display text-xs font-bold text-ink">
-                  Looking for instant product advice?
+                  Looking for product recommendations?
                 </p>
                 <p className="mt-1 text-xs text-ink-muted">
-                  Our catalog-grounded AI Concierge answers gear and wattage
-                  questions in real-time.
+                  Explore AmongPicks and use the AI Concierge to get
+                  product suggestions based on your needs and our available
+                  catalogue.
                 </p>
                 <Link
                   href="/"
                   className="mt-3 inline-flex items-center gap-1 font-mono text-xs font-semibold text-accent hover:underline"
                 >
-                  <span>Open Storefront Concierge</span>
+                  <span>Explore AmongPicks</span>
                   <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
