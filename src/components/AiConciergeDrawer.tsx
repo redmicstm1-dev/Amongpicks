@@ -1,3 +1,4 @@
+
 // File: src/components/AiConciergeDrawer.tsx
 "use client";
 
@@ -48,20 +49,23 @@ const PROMPT_CHIPS: string[] = [
 
 function parseToolInvocationRecord(raw: unknown): ParsedToolInvocation | null {
   if (!raw || typeof raw !== "object") return null;
+
   const inv = raw as Record<string, unknown>;
 
   if (inv.toolName !== "recommendProducts") return null;
 
   const rawState = typeof inv.state === "string" ? inv.state : "call";
+
   const state: ParsedToolInvocation["state"] =
     rawState === "result"
       ? "result"
       : rawState === "partial-call"
-      ? "partial-call"
-      : "call";
+        ? "partial-call"
+        : "call";
 
   const result = inv.result as RecommendToolOutput | undefined;
   const products = Array.isArray(result?.products) ? result.products : [];
+
   const toolCallId =
     typeof inv.toolCallId === "string" ? inv.toolCallId : undefined;
 
@@ -73,6 +77,7 @@ function FormattedAssistantText({ text }: { text: string }) {
 
   const renderInlineBold = (line: string) => {
     const segments = line.split(/(\*\*[^*]+\*\*)/g);
+
     return segments.map((seg, idx) => {
       if (seg.startsWith("**") && seg.endsWith("**") && seg.length > 4) {
         return (
@@ -81,6 +86,7 @@ function FormattedAssistantText({ text }: { text: string }) {
           </strong>
         );
       }
+
       return <React.Fragment key={idx}>{seg}</React.Fragment>;
     });
   };
@@ -89,6 +95,7 @@ function FormattedAssistantText({ text }: { text: string }) {
     <div className="space-y-1.5 text-[13.5px] leading-relaxed text-[#3F3F46]">
       {lines.map((rawLine, index) => {
         const trimmed = rawLine.trim();
+
         if (!trimmed) {
           return <div key={index} className="h-1" />;
         }
@@ -125,11 +132,22 @@ function ConciergeProductMiniCard({
     product.slug
   )}?store=amazon&src=ai_concierge`;
 
+  const rating = product.rating;
+
+  const hasCommunityRating =
+    typeof rating === "number" &&
+    Number.isFinite(rating) &&
+    rating >= 1 &&
+    rating <= 5 &&
+    Number.isInteger(product.reviewCount) &&
+    product.reviewCount > 0;
+
   return (
     <div className="rounded-xl border border-[#E4E4E7] bg-white p-3 transition-colors hover:border-[#D4D4D8]">
       <div className="flex gap-3">
         <Link
           href={`/reviews/${encodeURIComponent(product.slug)}`}
+          aria-label={`View details for ${product.title}`}
           className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FAFAFA] p-1.5"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -148,10 +166,23 @@ function ConciergeProductMiniCard({
                 {product.verdictBadge}
               </span>
             )}
-            <span className="inline-flex items-center gap-0.5 font-mono text-[11px] font-medium text-[#18181B]">
-              <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
-              {product.rating.toFixed(1)}
-            </span>
+
+            {hasCommunityRating ? (
+              <span
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[#18181B]"
+                aria-label={`${rating.toFixed(1)} out of 5 from ${product.reviewCount} community reviews`}
+              >
+                <Star className="h-3 w-3 fill-[#EA580C] text-[#EA580C]" />
+                {rating.toFixed(1)}
+                <span className="text-[#71717A]">
+                  ({product.reviewCount})
+                </span>
+              </span>
+            ) : (
+              <span className="font-mono text-[10px] text-[#71717A]">
+                No community ratings yet
+              </span>
+            )}
           </div>
 
           <Link
@@ -205,18 +236,19 @@ function ConciergeProductMiniCard({
         )}
       </div>
 
-      {/* Global Amazon Outbound Affiliate CTA */}
-      <div className="mt-3">
-        <a
-          href={amazonHref}
-          target="_blank"
-          rel="nofollow sponsored noopener noreferrer"
-          className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
-        >
-          <span>Buy on Amazon</span>
-          <ExternalLink className="h-3 w-3 shrink-0" />
-        </a>
-      </div>
+      {product.hasAmazon && (
+        <div className="mt-3">
+          <a
+            href={amazonHref}
+            target="_blank"
+            rel="nofollow sponsored noopener noreferrer"
+            className="btn-international flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold"
+          >
+            <span>Buy on Amazon</span>
+            <ExternalLink className="h-3 w-3 shrink-0" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }
@@ -248,7 +280,9 @@ export function AiConciergeDrawer({
 
   useEffect(() => {
     if (!isOpen || !initialPrompt || isLoading) return;
+
     const trimmed = initialPrompt.trim();
+
     if (!trimmed) return;
 
     onClearInitialPrompt?.();
@@ -276,6 +310,7 @@ export function AiConciergeDrawer({
         onClose();
       }
     };
+
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
@@ -287,17 +322,21 @@ export function AiConciergeDrawer({
 
   const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
     if (!input.trim() || isLoading) return;
+
     handleSubmit(e);
   };
 
   const handleChipClick = (promptText: string) => {
     if (isLoading) return;
+
     void append({ role: "user", content: promptText });
   };
 
   const handleResetChat = () => {
     if (isLoading) stop();
+
     setMessages([]);
   };
 
@@ -332,6 +371,7 @@ export function AiConciergeDrawer({
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] text-[#18181B]">
                   <Sparkles className="h-4 w-4 text-[#EA580C]" />
                 </div>
+
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2
@@ -340,10 +380,12 @@ export function AiConciergeDrawer({
                     >
                       AmongPicks Concierge
                     </h2>
+
                     <span className="shrink-0 whitespace-nowrap rounded border border-[#E4E4E7] bg-[#FAFAFA] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#52525B]">
                       Global Amazon
                     </span>
                   </div>
+
                   <p className="truncate text-[11px] text-[#71717A]">
                     Grounded in our curated Tech &amp; Power catalog
                   </p>
@@ -362,6 +404,7 @@ export function AiConciergeDrawer({
                     <span className="hidden sm:inline">Reset</span>
                   </button>
                 )}
+
                 <button
                   type="button"
                   onClick={onClose}
@@ -381,9 +424,12 @@ export function AiConciergeDrawer({
                     <p className="font-display text-sm font-semibold text-[#18181B]">
                       Tell me your setup, device wattage, or charging needs.
                     </p>
+
                     <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
-                      I recommend gear from the AmongPicks catalog with direct
-                      links to check live availability on Amazon.
+                      I recommend gear from the AmongPicks catalog. You can
+                      follow product links to Amazon to check current listing
+                      details, pricing, and availability. These details are not
+                      checked live by AmongPicks.
                     </p>
                   </div>
 
@@ -391,6 +437,7 @@ export function AiConciergeDrawer({
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#71717A]">
                       Quick Gear Prompts
                     </p>
+
                     <div className="grid grid-cols-1 gap-2">
                       {PROMPT_CHIPS.map((chip) => (
                         <button
@@ -424,6 +471,7 @@ export function AiConciergeDrawer({
                     string,
                     unknown
                   >;
+
                   const parts = Array.isArray(msgRecord.parts)
                     ? (msgRecord.parts as Array<Record<string, unknown>>)
                     : null;
@@ -451,6 +499,7 @@ export function AiConciergeDrawer({
                             const parsed = parseToolInvocationRecord(
                               part.toolInvocation
                             );
+
                             if (!parsed) return null;
 
                             if (parsed.state !== "result") {
@@ -504,6 +553,7 @@ export function AiConciergeDrawer({
                     <div key={message.id} className="space-y-3">
                       {legacyToolInvocations.map((inv, idx) => {
                         const parsed = parseToolInvocationRecord(inv);
+
                         if (!parsed) return null;
 
                         if (parsed.state !== "result") {
@@ -550,20 +600,22 @@ export function AiConciergeDrawer({
               {isLoading && (
                 <div className="flex items-center gap-2 px-1 font-mono text-xs text-[#71717A]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EA580C]" />
-                  <span>Analyzing specs &amp; Amazon options...</span>
+                  <span>Finding relevant catalog matches...</span>
                 </div>
               )}
 
               {error && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+
                   <div>
                     <p className="font-semibold">
                       Concierge temporarily unavailable
                     </p>
+
                     <p className="mt-0.5 text-red-700">
-                      {error.message ||
-                        "Verify your AI API key in .env.local and try again."}
+                      Something went wrong while processing your request.
+                      Please try again in a moment.
                     </p>
                   </div>
                 </div>
@@ -610,7 +662,8 @@ export function AiConciergeDrawer({
               </form>
 
               <p className="mt-2 text-center font-mono text-[10px] text-[#71717A]">
-                Affiliate disclosure: As an Amazon Associate, AmongPicks earns from qualifying purchases
+                Affiliate disclosure: As an Amazon Associate, AmongPicks earns
+                from qualifying purchases.
               </p>
             </footer>
           </motion.aside>
