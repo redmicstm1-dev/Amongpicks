@@ -1,4 +1,3 @@
-
 // File: src/components/ProductCard.tsx
 "use client";
 
@@ -58,7 +57,6 @@ export function ProductCard({
   const detailsHref = `/reviews/${encodedSlug}`;
 
   // Use the existing tracked Amazon redirect route.
-  // "grid" is a valid ClickSource in the current product type.
   const amazonHref = `/go/${encodedSlug}?store=amazon&src=grid`;
 
   const hasImage =
@@ -217,15 +215,15 @@ export function ProductCard({
       </div>
 
       {/* Product Actions */}
-      <div className="mt-5 flex flex-col gap-2 border-t border-hairline pt-4">
-        {/* Amazon Affiliate Purchase Action */}
+      <div className="mt-5 flex flex-col gap-2.5 border-t border-hairline pt-4">
+        {/* Primary Amazon Affiliate Purchase Action */}
         {product.hasAmazon ? (
           <a
             href={amazonHref}
             target="_blank"
             rel="nofollow sponsored noopener noreferrer"
             aria-label={`Buy ${product.title} on Amazon`}
-            className="btn-international flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold"
+            className="btn-international flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-semibold"
           >
             <span>Buy on Amazon</span>
             <ExternalLink className="h-3.5 w-3.5" />
@@ -241,27 +239,28 @@ export function ProductCard({
           </button>
         )}
 
-        {/* AmongPicks Product Details */}
-        <Link
-          href={detailsHref}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-hairline bg-white py-2.5 text-xs font-semibold text-ink transition-colors hover:border-ink hover:bg-canvas"
-        >
-          <span>Check Details</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+        {/* Secondary Actions: Ask AI Left / Check Details Right */}
+        <div className="grid grid-cols-2 gap-2">
+          {onAskAiAboutProduct && (
+            <button
+              type="button"
+              onClick={() => onAskAiAboutProduct(product)}
+              aria-label={`Ask AI about ${product.title}`}
+              className="flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-hairline bg-white px-2 py-2 text-[11px] font-semibold text-accent transition hover:border-accent hover:bg-accent/10 active:scale-[0.99] sm:text-xs"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Ask AI</span>
+            </button>
+          )}
 
-        {/* AI Product Assistance */}
-        {onAskAiAboutProduct && (
-          <button
-            type="button"
-            onClick={() => onAskAiAboutProduct(product)}
-            aria-label={`Ask AI about ${product.title}`}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2.5 text-xs font-semibold text-accent transition hover:border-accent/60 hover:bg-accent/10 active:scale-[0.99]"
+          <Link
+            href={detailsHref}
+            className="flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-hairline bg-white px-2 py-2 text-[11px] font-semibold text-ink transition-colors hover:border-ink hover:bg-canvas sm:text-xs"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Ask AI about this product</span>
-          </button>
-        )}
+            <span className="truncate">Check Details</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+          </Link>
+        </div>
       </div>
     </article>
   );
