@@ -1,4 +1,4 @@
-// File: src/components/SmartFilterBar.tsx
+
 "use client";
 
 import {
@@ -6,13 +6,10 @@ import {
   Heart,
   RotateCcw,
   SlidersHorizontal,
-  Star,
 } from "lucide-react";
-import { BadgeFilter, SortOption } from "@/types/product";
+import type { BadgeFilter, SortOption } from "@/types/product";
 
 interface SmartFilterBarProps {
-  minRating45: boolean;
-  onToggleMinRating45: () => void;
   badgeFilter: BadgeFilter;
   onBadgeFilterChange: (badge: BadgeFilter) => void;
   sortBy: SortOption;
@@ -26,8 +23,6 @@ interface SmartFilterBarProps {
 }
 
 export function SmartFilterBar({
-  minRating45,
-  onToggleMinRating45,
   badgeFilter,
   onBadgeFilterChange,
   sortBy,
@@ -52,9 +47,13 @@ export function SmartFilterBar({
           <select
             aria-label="Filter by Editorial Badge"
             value={badgeFilter}
-            onChange={(e) => onBadgeFilterChange(e.target.value as BadgeFilter)}
+            onChange={(e) =>
+              onBadgeFilterChange(e.target.value as BadgeFilter)
+            }
             className={`editorial-control h-9 w-full sm:w-auto ${
-              badgeFilter !== "all" ? "border-ink font-semibold text-ink" : ""
+              badgeFilter !== "all"
+                ? "border-ink font-semibold text-ink"
+                : ""
             }`}
           >
             <option value="all">Badge: All Picks</option>
@@ -63,26 +62,6 @@ export function SmartFilterBar({
             <option value="Trending">Trending</option>
             <option value="Heavy-Duty Pick">Heavy-Duty Pick</option>
           </select>
-
-          <button
-            type="button"
-            onClick={onToggleMinRating45}
-            aria-pressed={minRating45}
-            className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition ${
-              minRating45
-                ? "border-amber-400 bg-amber-50 text-ink"
-                : "border-hairline bg-white text-ink-muted hover:border-ink hover:text-ink"
-            }`}
-          >
-            <Star
-              className={`h-3.5 w-3.5 ${
-                minRating45
-                  ? "fill-amber-400 text-amber-400"
-                  : "text-ink-subtle"
-              }`}
-            />
-            <span>4.5★ &amp; Up</span>
-          </button>
 
           <button
             type="button"
@@ -130,7 +109,9 @@ export function SmartFilterBar({
             <select
               aria-label="Sort products"
               value={sortBy}
-              onChange={(e) => onSortByChange(e.target.value as SortOption)}
+              onChange={(e) =>
+                onSortByChange(e.target.value as SortOption)
+              }
               className="editorial-control h-9"
             >
               <option value="featured">Sort: Featured</option>
