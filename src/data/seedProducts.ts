@@ -1,5 +1,21 @@
+
 // File: src/data/seedProducts.ts
-import { Product } from "@/types/product";
+
+import type { Product, ProductReviewStats } from "@/types/product";
+
+function createEmptyReviewStats(): ProductReviewStats {
+  return {
+    averageRating: null,
+    reviewCount: 0,
+    ratingDistribution: {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+    },
+  };
+}
 
 export const SEED_PRODUCTS: Product[] = [
   {
@@ -27,8 +43,9 @@ export const SEED_PRODUCTS: Product[] = [
       runtimeEstimate: "Laptop: 1.2x · Phone: 4.1x",
     },
     personas: ["laptop-power", "travel-edc", "creator-desk"],
-    rating: 4.8,
-    reviewCount: 4320,
+    rating: null,
+    reviewCount: 0,
+    reviewStats: createEmptyReviewStats(),
     imageUrl:
       "https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/99/6174914/1.jpg",
     amazonAsin: "B0BYN8WS9C",
@@ -62,8 +79,9 @@ export const SEED_PRODUCTS: Product[] = [
       runtimeEstimate: "Phone: 4.2x · Router: 14h",
     },
     personas: ["everyday-value", "travel-edc", "home-backup"],
-    rating: 4.6,
-    reviewCount: 12850,
+    rating: null,
+    reviewCount: 0,
+    reviewStats: createEmptyReviewStats(),
     imageUrl:
       "https://ng.jumia.is/unsafe/fit-in/520x520/filters:fill(white)/product/60/6952914/1.jpg",
     amazonAsin: "B09V5K4J8P",
@@ -98,8 +116,9 @@ export const SEED_PRODUCTS: Product[] = [
       runtimeEstimate: "Router: 22h · Laptop: 4x",
     },
     personas: ["home-backup", "creator-desk"],
-    rating: 4.8,
-    reviewCount: 6890,
+    rating: null,
+    reviewCount: 0,
+    reviewStats: createEmptyReviewStats(),
     imageUrl:
       "https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/85/6514162/1.jpg",
     amazonAsin: "B0B8MXPRDB",
@@ -132,8 +151,9 @@ export const SEED_PRODUCTS: Product[] = [
       runtimeEstimate: "Laptop: 0-55% in 30m",
     },
     personas: ["everyday-value", "laptop-power", "travel-edc", "creator-desk"],
-    rating: 4.7,
-    reviewCount: 9410,
+    rating: null,
+    reviewCount: 0,
+    reviewStats: createEmptyReviewStats(),
     imageUrl:
       "https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/87/2235673/1.jpg",
     amazonAsin: "B091Z6JQS4",
@@ -167,8 +187,9 @@ export const SEED_PRODUCTS: Product[] = [
       runtimeEstimate: "Ultrabook: 1.4x · Tablet: 1.8x",
     },
     personas: ["everyday-value", "laptop-power", "travel-edc"],
-    rating: 4.6,
-    reviewCount: 5120,
+    rating: null,
+    reviewCount: 0,
+    reviewStats: createEmptyReviewStats(),
     imageUrl:
       "https://ng.jumia.is/unsafe/fit-in/520x520/filters:fill(white)/product/38/8848704/1.jpg",
     amazonAsin: "B09N3PRJZK",
@@ -201,8 +222,9 @@ export const SEED_PRODUCTS: Product[] = [
       runtimeEstimate: "40h ANC On · 60h Standard",
     },
     personas: ["everyday-value", "creator-desk", "travel-edc"],
-    rating: 4.7,
-    reviewCount: 18400,
+    rating: null,
+    reviewCount: 0,
+    reviewStats: createEmptyReviewStats(),
     imageUrl:
       "https://ng.jumia.is/unsafe/fit-in/500x500/filters:fill(white)/product/07/8958382/1.jpg",
     amazonAsin: "B0C3HCD34R",
